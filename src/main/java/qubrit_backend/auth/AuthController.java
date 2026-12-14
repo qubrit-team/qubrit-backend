@@ -11,6 +11,7 @@ import qubrit_backend.auth.dto.CodeVerifyRequest;
 import qubrit_backend.auth.dto.EmailCheckResponse;
 import qubrit_backend.auth.dto.EmailRequest;
 import qubrit_backend.auth.dto.LoginRequest;
+import qubrit_backend.auth.dto.PasswordResetRequest;
 import qubrit_backend.auth.dto.SignupRequest;
 import qubrit_backend.auth.dto.TokenResponse;
 
@@ -58,6 +59,15 @@ public class AuthController {
 	@PostMapping("/password/send-code")
 	public void sendResetCode(@Valid @RequestBody EmailRequest req) {
 		authService.sendResetCode(req.email());
+	}
+
+	@Operation(summary = "비밀번호 재설정", description = "재설정 인증코드와 새 비밀번호를 함께 보냅니다.")
+	@ApiResponse(responseCode = "204", description = "변경 성공")
+	@ApiResponse(responseCode = "400", description = "코드 불일치/만료 또는 비밀번호 조건 미달")
+	@PostMapping("/password/reset")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void resetPassword(@Valid @RequestBody PasswordResetRequest req) {
+		authService.resetPassword(req);
 	}
 
 	@Operation(summary = "인증코드 확인", description = "일치하면 해당 이메일로 가입할 수 있게 됩니다.")

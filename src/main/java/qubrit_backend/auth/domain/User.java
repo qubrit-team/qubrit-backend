@@ -54,6 +54,8 @@ public class User {
 		this.subjects = new ArrayList<>(subjects);
 	}
 
+	public void changePassword(String encodedPassword) { this.password = encodedPassword; }
+
 	public void onboard(String school, List<String> subjects) {
 		this.school = school;
 		this.subjects.clear();
