@@ -175,9 +175,15 @@ public class AttemptService {
 						x.getAnswerText(), x.isCorrect(), correctChoiceId(x.getQuestion()),
 						correctAnswer(x.getQuestion()), x.getQuestion().getExplanation(), x.getAiFeedback()))
 				.toList();
+		List<Question> questions = a.getQuestionSet().visibleQuestions();
+		int totalPoints = questions.stream().mapToInt(Question::getPoints).sum();
+		int earnedPoints = answerRepository.findByAttemptId(a.getId()).stream().filter(AttemptAnswer::isCorrect)
+				.mapToInt(x -> x.getQuestion().getPoints()).sum();
+		Double average = attemptRepository.classmateAverage(a.getQuestionSet().getId(), a.getUserId());
 		return new AttemptDto(a.getId(), a.getQuestionSet().getId(), a.getQuestionSet().getTitle(),
 				a.getQuestionSet().getSubject().getName(), a.getStatus(), a.getTotal(), answers.size(),
-				a.getScore(), a.getStartedAt(), a.getFinishedAt(), answers);
+				a.getScore(), a.getStartedAt(), a.getFinishedAt(), answers, earnedPoints, totalPoints,
+				average == null ? null : (int) Math.round(average));
 	}
 
 	private Attempt requireOwned(Long userId, Long attemptId) {

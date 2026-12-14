@@ -57,4 +57,13 @@ public interface AttemptRepository extends JpaRepository<Attempt, Long> {
 			group by t.questionSet.id
 			order by count(distinct t.userId) desc, t.questionSet.id desc""")
 	List<Object[]> classmatePopularSets(@Param("userId") Long userId, Pageable pageable);
+
+	@Query("""
+			select avg(a.score * 100.0 / a.total) from Attempt a
+			where a.questionSet.id = :setId and a.status = qubrit_backend.quiz.domain.AttemptStatus.DONE
+			  and a.total > 0 and a.userId <> :userId
+			  and a.userId in (select m2.userId from qubrit_backend.classroom.domain.ClassroomMember m2
+			      where m2.classroom.id in (select m1.classroom.id
+			          from qubrit_backend.classroom.domain.ClassroomMember m1 where m1.userId = :userId))""")
+	Double classmateAverage(@Param("setId") Long setId, @Param("userId") Long userId);
 }
