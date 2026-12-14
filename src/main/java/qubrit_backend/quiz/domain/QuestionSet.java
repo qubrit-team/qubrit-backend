@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import qubrit_backend.ai.Difficulty;
 import jakarta.persistence.*;
 import qubrit_backend.subject.Subject;
 
@@ -66,6 +67,11 @@ public class QuestionSet {
 
 	private Integer grade;
 
+	// 풀이 기록이 없을 때 쓰는 난이도 (없으면 MEDIUM)
+	@Enumerated(EnumType.STRING)
+	@Column(name = "author_difficulty", length = 10)
+	private Difficulty authorDifficulty;
+
 	@ElementCollection
 	@CollectionTable(name = "set_tags", joinColumns = @JoinColumn(name = "set_id"))
 	@Column(name = "tag", length = 20)
@@ -101,6 +107,16 @@ public class QuestionSet {
 		this.title = title;
 		this.description = description;
 		this.visibility = visibility;
+	}
+
+	public void applyDifficulty(Difficulty difficulty) {
+		if (difficulty != null) {
+			this.authorDifficulty = difficulty;
+		}
+	}
+
+	public Difficulty getAuthorDifficulty() {
+		return authorDifficulty;
 	}
 
 	public void applyClassroomOnly(boolean classroomOnly) {

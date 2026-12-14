@@ -72,6 +72,7 @@ public class QuestionSetService {
 		Integer grade = req.grade() != null ? req.grade()
 				: set.getGrade() != null ? set.getGrade() : owner.getGrade();
 		set.classify(category, department, grade, tags);
+		set.applyDifficulty(req.difficulty());
 	}
 
 	// 5문항 미만의 세트는 등록할 수 없다
@@ -204,6 +205,7 @@ public class QuestionSetService {
 		set.applyClassroomOnly(classroomOnly);
 		classify(set, userId, req);
 		set.touch();
+		metrics.refresh(set);
 		return detail(set, userId);
 	}
 

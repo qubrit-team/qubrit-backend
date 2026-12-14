@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import qubrit_backend.ai.Difficulty;
 import qubrit_backend.quiz.domain.Visibility;
 
 @Schema(description = "문제 세트 생성/수정 요청 (수정 시 questions는 무시)")
@@ -21,5 +22,6 @@ public record SetRequest(
 		@Schema(example = "자료형 > 리스트") @Size(max = 100) String category,
 		@Size(max = 5) List<@NotBlank @Size(max = 20) String> tags,
 		@Schema(description = "생략하면 내 학과") @Size(max = 40) String department,
-		@Schema(description = "생략하면 내 학년") @Min(1) @Max(6) Integer grade) {
+		@Schema(description = "생략하면 내 학년") @Min(1) @Max(6) Integer grade,
+		@Schema(description = "출제자가 고른 난이도, 풀이 기록이 쌓이기 전까지 표시") Difficulty difficulty) {
 }
