@@ -41,6 +41,9 @@ public class User {
 	@Column(name = "class_no")
 	private Integer classNo;
 
+	@Column(length = 50)
+	private String school;
+
 	protected User() {
 	}
 
@@ -50,6 +53,14 @@ public class User {
 		this.nickname = nickname;
 		this.subjects = new ArrayList<>(subjects);
 	}
+
+	public void onboard(String school, List<String> subjects) {
+		this.school = school;
+		this.subjects.clear();
+		this.subjects.addAll(subjects);
+	}
+
+	public String getSchool() { return school; }
 
 	public void changeAffiliation(String department, Integer grade, Integer classNo) {
 		this.department = department;
