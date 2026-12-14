@@ -91,6 +91,8 @@ public interface QuestionSetRepository extends JpaRepository<QuestionSet, Long> 
 			@Param("anyTag") boolean anyTag, @Param("tags") List<String> tags,
 			@Param("excludeSolved") boolean excludeSolved, Pageable pageable);
 
+	List<QuestionSet> findByOwnerIdInAndReviewSetFalseAndStatus(List<Long> ownerIds, SetStatus status);
+
 	long countByOwnerIdAndReviewSetFalseAndStatus(Long ownerId, SetStatus status);
 
 	@Query("""

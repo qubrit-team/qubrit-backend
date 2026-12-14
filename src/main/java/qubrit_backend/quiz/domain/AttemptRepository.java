@@ -17,6 +17,12 @@ public interface AttemptRepository extends JpaRepository<Attempt, Long> {
 
 	List<Attempt> findByUserIdAndStatusOrderByStartedAtDesc(Long userId, AttemptStatus status, Pageable pageable);
 
+	@Query("select t from Attempt t where t.questionSet.id in :setIds and t.userId in :userIds")
+	List<Attempt> findBySetsAndUsers(@Param("setIds") List<Long> setIds, @Param("userIds") List<Long> userIds);
+
+	@Query("select t.userId, count(t) from Attempt t where t.userId in :userIds and t.status = qubrit_backend.quiz.domain.AttemptStatus.DONE group by t.userId")
+	List<Object[]> countDoneByUsers(@Param("userIds") List<Long> userIds);
+
 	@Query("select distinct t.questionSet.id from Attempt t where t.userId = :userId")
 	List<Long> findAttemptedSetIds(@Param("userId") Long userId);
 

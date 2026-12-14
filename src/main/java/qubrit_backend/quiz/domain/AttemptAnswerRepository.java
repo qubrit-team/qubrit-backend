@@ -21,6 +21,9 @@ public interface AttemptAnswerRepository extends JpaRepository<AttemptAnswer, Lo
 	@Query("select a.answeredAt from AttemptAnswer a join a.attempt t where t.userId = :userId and a.answeredAt >= :since")
 	List<java.time.Instant> answeredSince(@Param("userId") Long userId, @Param("since") java.time.Instant since);
 
+	@Query("select a.attempt.id, count(a) from AttemptAnswer a where a.attempt.id in :attemptIds group by a.attempt.id")
+	List<Object[]> countByAttempts(@Param("attemptIds") List<Long> attemptIds);
+
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("delete from AttemptAnswer a where a.question.id = :questionId")
 	void deleteByQuestionId(@Param("questionId") Long questionId);
