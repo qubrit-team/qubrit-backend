@@ -4,6 +4,8 @@ import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -16,5 +18,6 @@ public record QuestionRequest(
 		@Schema(description = "지문(긴 글), 없으면 생략") @Size(max = 4000) String passage,
 		@Size(max = 2000) String explanation,
 		@Size(max = 500) String answerText,
-		@Valid @Size(max = 6) List<ChoiceRequest> choices) {
+		@Valid @Size(max = 6) List<ChoiceRequest> choices,
+		@Schema(description = "배점, 생략하면 1") @Min(1) @Max(100) Integer points) {
 }

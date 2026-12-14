@@ -51,6 +51,9 @@ public class QuestionSet {
 	@Column(name = "review_set", nullable = false, columnDefinition = "boolean not null default false")
 	private boolean reviewSet = false;
 
+	@Column(name = "classroom_only", nullable = false, columnDefinition = "boolean not null default false")
+	private boolean classroomOnly = false;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt = Instant.now();
 
@@ -78,6 +81,13 @@ public class QuestionSet {
 		this.title = title;
 		this.description = description;
 		this.visibility = visibility;
+	}
+
+	public void applyClassroomOnly(boolean classroomOnly) {
+		this.classroomOnly = classroomOnly;
+		if (classroomOnly) {
+			this.visibility = Visibility.PRIVATE;
+		}
 	}
 
 	public void addQuestion(Question q) {
@@ -115,6 +125,7 @@ public class QuestionSet {
 	public SetSource getSource() { return source; }
 	public SetStatus getStatus() { return status; }
 	public boolean isReviewSet() { return reviewSet; }
+	public boolean isClassroomOnly() { return classroomOnly; }
 	public Long getMaterialId() { return materialId; }
 	public Instant getCreatedAt() { return createdAt; }
 	public List<Question> getQuestions() { return questions; }

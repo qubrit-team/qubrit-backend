@@ -47,6 +47,9 @@ public class Question {
 	@Column(name = "quality_status", nullable = false)
 	private QualityStatus qualityStatus = QualityStatus.PENDING;
 
+	@Column(nullable = false, columnDefinition = "integer not null default 1")
+	private int points = 1;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt = Instant.now();
 
@@ -81,6 +84,12 @@ public class Question {
 		choices.add(c);
 	}
 
+	public void applyPoints(Integer points) {
+		if (points != null) {
+			this.points = points;
+		}
+	}
+
 	public void copiedFrom(Long originQuestionId) { this.originQuestionId = originQuestionId; }
 
 	public void applyQuality(QualityStatus status) { this.qualityStatus = status; }
@@ -90,6 +99,7 @@ public class Question {
 	void setPosition(int position) { this.position = position; }
 
 	public Long getId() { return id; }
+	public int getPoints() { return points; }
 	public Long getOriginQuestionId() { return originQuestionId; }
 	public QuestionSet getQuestionSet() { return questionSet; }
 	public int getPosition() { return position; }

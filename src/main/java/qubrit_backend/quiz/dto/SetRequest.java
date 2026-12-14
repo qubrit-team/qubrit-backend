@@ -14,5 +14,6 @@ public record SetRequest(
 		@Size(max = 500) String description,
 		@Schema(description = "과목 이름", example = "파이썬") @NotBlank String subject,
 		@Schema(description = "공개 범위, 생략하면 PUBLIC") Visibility visibility,
-		@Valid @Size(max = 100) List<QuestionRequest> questions) {
+		@Valid @Size(max = 100) List<QuestionRequest> questions,
+		@Schema(description = "우리 학급에만 공개, true면 visibility는 무시") Boolean classroomOnly) {
 }
