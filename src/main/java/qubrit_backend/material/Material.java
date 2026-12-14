@@ -42,6 +42,13 @@ public class Material {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt = Instant.now();
 
+	@Column(length = 500)
+	private String description;
+
+	// 특정 학급 자료면 그 학급 id (null이면 모두에게 공개)
+	@Column(name = "classroom_id")
+	private Long classroomId;
+
 	protected Material() {
 	}
 
@@ -57,6 +64,13 @@ public class Material {
 		this.extractedText = extractedText;
 	}
 
+	public void describe(String description, Long classroomId) {
+		this.description = description;
+		this.classroomId = classroomId;
+	}
+
+	public String getDescription() { return description; }
+	public Long getClassroomId() { return classroomId; }
 	public Long getId() { return id; }
 	public Long getUploaderId() { return uploaderId; }
 	public Subject getSubject() { return subject; }

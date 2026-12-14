@@ -41,8 +41,12 @@ public class AiController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public SetDetail fromMaterial(@AuthenticationPrincipal Long userId, @PathVariable Long id,
 			@Valid @RequestBody(required = false) GenerateRequest req) {
-		Material m = materialService.find(id);
+		Material m = materialService.requireViewable(userId, id);
 		String text = m.getExtractedText();
+		if (text == null && m.getContentType().contains("word")) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"이 문서에서는 글을 읽을 수 없어요. DOCX나 PDF로 다시 올려 주세요.");
+		}
 		GeminiClient.Attachment attachment = text != null ? null
 				: new GeminiClient.Attachment(m.getContentType(), materialService.read(m));
 		GenerateRequest r = req == null ? new GenerateRequest(null, null, null, null, null, null, null) : req;
