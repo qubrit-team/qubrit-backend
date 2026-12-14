@@ -53,7 +53,8 @@ public class QuestionGenerator {
 	 * @param topic      자료 없이 주제만 줄 때(없으면 null)
 	 */
 	public List<QuestionRequest> generate(String subject, String text, GeminiClient.Attachment attachment,
-			String topic, int count, List<QuestionType> types, Difficulty difficulty) {
+			String topic, int count, List<QuestionType> types, Difficulty difficulty,
+			Map<QuestionType, Integer> quota, String pages) {
 		String typeRule = types.stream().map(t -> t == QuestionType.MCQ
 				? "MCQ(객관식: 선택지 4개, 정답은 정확히 1개, answerText는 비움)"
 				: "SHORT(주관식: answerText에 짧은 정답, choices는 비움)").collect(Collectors.joining(", "));
@@ -61,6 +62,13 @@ public class QuestionGenerator {
 		StringBuilder prompt = new StringBuilder();
 		prompt.append("너는 '%s' 과목을 가르치는 학교 선생님이다. 학생들이 풀 문제를 %d개 만들어라.\n".formatted(subject, count));
 		prompt.append("- 문제 유형은 다음만 사용한다: ").append(typeRule).append("\n");
+		if (quota != null) {
+			prompt.append("- 유형별 개수: 객관식 %d개, 주관식 %d개.\n".formatted(
+					quota.getOrDefault(QuestionType.MCQ, 0), quota.getOrDefault(QuestionType.SHORT, 0)));
+		}
+		if (pages != null) {
+			prompt.append("- 첨부 파일의 ").append(pages).append(" 내용만 사용한다.\n");
+		}
 		prompt.append("- 난이도: ").append(difficulty.hint()).append("\n");
 		prompt.append("- 모든 문제는 아래 [자료]에 나온 내용만으로 풀 수 있어야 하고, 자료에 없는 사실을 지어내지 않는다.\n");
 		prompt.append("- 정답이 하나로 분명해야 하며, 문제끼리 같은 내용을 반복하지 않는다.\n");
@@ -79,7 +87,8 @@ public class QuestionGenerator {
 		List<QuestionRequest> result = new ArrayList<>();
 		for (JsonNode q : root.path("questions")) {
 			QuestionType type = "SHORT".equals(q.path("type").asString("")) ? QuestionType.SHORT : QuestionType.MCQ;
-			if (!types.contains(type)) {
+			if (!types.contains(type)
+					|| (quota != null && result.stream().filter(x -> x.type() == type).count() >= quota.get(type))) {
 				continue;
 			}
 			List<ChoiceRequest> choices = new ArrayList<>();
@@ -87,7 +96,7 @@ public class QuestionGenerator {
 				choices.add(new ChoiceRequest(c.path("content").asString(""), c.path("correct").asBoolean(false)));
 			}
 			result.add(new QuestionRequest(type, q.path("content").asString(""), null, nullIfBlank(q.path("explanation").asString("")),
-					nullIfBlank(q.path("answerText").asString("")), choices));
+					nullIfBlank(q.path("answerText").asString("")), choices, null));
 		}
 		return result.stream().limit(count).toList();
 	}
