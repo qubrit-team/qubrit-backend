@@ -49,6 +49,10 @@ public class Classroom {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt = Instant.now();
 
+	// 참여 코드 만료 시각 (null이면 만료 없음: 예전 학급)
+	@Column(name = "code_expires_at")
+	private Instant codeExpiresAt;
+
 	protected Classroom() {
 	}
 
@@ -68,6 +72,17 @@ public class Classroom {
 		this.joinMode = joinMode;
 		this.memberUploadAllowed = memberUploadAllowed;
 	}
+
+	public void renewJoinCode(String joinCode, Instant expiresAt) {
+		this.joinCode = joinCode;
+		this.codeExpiresAt = expiresAt;
+	}
+
+	public boolean isCodeExpired() {
+		return codeExpiresAt != null && codeExpiresAt.isBefore(Instant.now());
+	}
+
+	public Instant getCodeExpiresAt() { return codeExpiresAt; }
 
 	public boolean isOwner(Long userId) { return ownerId.equals(userId); }
 

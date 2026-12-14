@@ -22,6 +22,10 @@ public class ClassroomAssignment {
 	@Column(name = "due_at", nullable = false)
 	private Instant dueAt;
 
+	// 과제로 풀 문제 세트 (없으면 제목만 있는 과제)
+	@Column(name = "set_id")
+	private Long setId;
+
 	protected ClassroomAssignment() {
 	}
 
@@ -31,6 +35,10 @@ public class ClassroomAssignment {
 		this.dueAt = dueAt;
 	}
 
+	public void assign(Long setId) { this.setId = setId; }
+
+	public Long getId() { return id; }
+	public Long getSetId() { return setId; }
 	public Long getClassroomId() { return classroomId; }
 	public String getTitle() { return title; }
 	public Instant getDueAt() { return dueAt; }

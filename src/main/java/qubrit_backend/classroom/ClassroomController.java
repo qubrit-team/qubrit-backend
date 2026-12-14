@@ -34,7 +34,7 @@ public class ClassroomController {
 		return service.listMine(userId);
 	}
 
-	@Operation(summary = "학급 만들기", description = "선생님/학생 구분 없이 로그인한 누구나 만들 수 있습니다. 만든 사람이 방장이 되고, 8자리 참여 코드가 발급됩니다.")
+	@Operation(summary = "학급 만들기", description = "선생님/학생 구분 없이 로그인한 누구나 만들 수 있습니다. 만든 사람이 방장이 되고, HB2-3K 모양의 참여 코드(7일 유효)가 발급됩니다.")
 	@ApiResponse(responseCode = "201", description = "생성 성공 (joinCode 포함)")
 	@ApiResponse(responseCode = "400", description = "이름/분야가 비었거나 너무 김")
 	@ApiResponse(responseCode = "401", description = "로그인 필요")
@@ -51,7 +51,7 @@ public class ClassroomController {
 	@ApiResponse(responseCode = "409", description = "이미 참여 중인 학급")
 	@PostMapping("/join")
 	public ResponseEntity<ClassroomSummary> join(@AuthenticationPrincipal Long userId, @Valid @RequestBody JoinRequest req) {
-		return service.join(userId, req.code())
+		return service.join(userId, req.code(), req.via())
 				.map(ResponseEntity::ok)
 				.orElseGet(() -> ResponseEntity.accepted().build());
 	}
