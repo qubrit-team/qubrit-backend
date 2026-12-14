@@ -14,5 +14,5 @@ import qubrit_backend.quiz.domain.QuestionType;
 public record QuestionDto(Long id, int position, QuestionType type, String content, String passage,
 		String explanation,
 		String answerText, QualityStatus qualityStatus, List<ChoiceDto> choices, int upVotes, int downVotes,
-		VoteType myVote, ReviewDto aiReview, int points) {
+		VoteType myVote, ReviewDto aiReview, int points, String concept) {
 }

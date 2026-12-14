@@ -19,5 +19,6 @@ public record QuestionRequest(
 		@Size(max = 2000) String explanation,
 		@Size(max = 500) String answerText,
 		@Valid @Size(max = 6) List<ChoiceRequest> choices,
-		@Schema(description = "배점, 생략하면 1") @Min(1) @Max(100) Integer points) {
+		@Schema(description = "배점, 생략하면 1") @Min(1) @Max(100) Integer points,
+		@Schema(description = "개념 이름", example = "슬라이싱") @Size(max = 40) String concept) {
 }

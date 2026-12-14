@@ -1,5 +1,7 @@
 package qubrit_backend.quiz;
 
+import java.util.List;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -32,8 +34,15 @@ public class QuestionSetController {
 			@RequestParam(defaultValue = "public") String scope,
 			@RequestParam(required = false) String subject, @RequestParam(required = false) String q,
 			@RequestParam(defaultValue = "latest") String sort,
+			@ModelAttribute SearchFilter filter,
 			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-		return service.list(userId, scope, subject, q, sort, page, size);
+		return service.list(userId, scope, subject, q, sort, filter, page, size);
+	}
+
+	@Operation(summary = "많이 쓰인 태그")
+	@GetMapping("/sets/tags")
+	public List<String> tags() {
+		return service.popularTags();
 	}
 
 	@Operation(summary = "세트 상세", description = "출제자가 아니면 정답/해설은 내려가지 않습니다.")
