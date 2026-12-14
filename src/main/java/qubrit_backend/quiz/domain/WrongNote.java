@@ -28,6 +28,13 @@ public class WrongNote {
 	@Column(name = "last_wrong_at", nullable = false)
 	private Instant lastWrongAt = Instant.now();
 
+	// 왜 틀렸는지 적어 두는 메모
+	@Column(length = 300)
+	private String memo;
+
+	@Column(name = "resolved_at")
+	private Instant resolvedAt;
+
 	protected WrongNote() {
 	}
 
@@ -42,9 +49,19 @@ public class WrongNote {
 		this.lastWrongAt = Instant.now();
 	}
 
-	public void markResolved() { this.resolved = true; }
+	public void markResolved() {
+		if (!resolved) {
+			this.resolvedAt = Instant.now();
+		}
+		this.resolved = true;
+	}
+
+	public void writeMemo(String memo) { this.memo = memo; }
+
+	public String getMemo() { return memo; }
 
 	public Long getId() { return id; }
+	public Long getUserId() { return userId; }
 	public Question getQuestion() { return question; }
 	public boolean isResolved() { return resolved; }
 	public int getWrongCount() { return wrongCount; }

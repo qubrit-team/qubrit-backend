@@ -19,9 +19,21 @@ public interface WrongNoteRepository extends JpaRepository<WrongNote, Long> {
 			select w from WrongNote w
 			where w.userId = :userId and w.resolved = :resolved
 			  and (:subject = '' or w.question.questionSet.subject.name = :subject)
+			  and w.wrongCount >= :minWrong
 			order by w.lastWrongAt desc""")
 	Page<WrongNote> findList(@Param("userId") Long userId, @Param("subject") String subject,
-			@Param("resolved") boolean resolved, Pageable pageable);
+			@Param("resolved") boolean resolved, @Param("minWrong") int minWrong, Pageable pageable);
+
+	long countByUserIdAndResolvedTrueAndResolvedAtGreaterThanEqual(Long userId, java.time.Instant since);
+
+	long countByUserIdAndResolvedFalseAndWrongCountGreaterThanEqual(Long userId, int wrongCount);
+
+	/** 해결 못 한 오답의 과목별 개수: [과목 이름, 개수] */
+	@Query("""
+			select w.question.questionSet.subject.name, count(w) from WrongNote w
+			where w.userId = :userId and w.resolved = false
+			group by w.question.questionSet.subject.name order by count(w) desc""")
+	List<Object[]> countUnresolvedBySubject(@Param("userId") Long userId);
 
 	long countByUserIdAndResolved(Long userId, boolean resolved);
 

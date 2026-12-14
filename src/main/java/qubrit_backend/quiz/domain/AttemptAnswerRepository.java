@@ -24,6 +24,14 @@ public interface AttemptAnswerRepository extends JpaRepository<AttemptAnswer, Lo
 	@Query("select a.attempt.id, count(a) from AttemptAnswer a where a.attempt.id in :attemptIds group by a.attempt.id")
 	List<Object[]> countByAttempts(@Param("attemptIds") List<Long> attemptIds);
 
+	/** 이 문제들(복습용 복사본 포함)에 내가 냈던 틀린 답, 최근 순 */
+	@Query("""
+			select a from AttemptAnswer a
+			where a.attempt.userId = :userId and a.correct = false
+			  and (a.question.id in :questionIds or a.question.originQuestionId in :questionIds)
+			order by a.answeredAt desc""")
+	List<AttemptAnswer> myWrongAnswers(@Param("userId") Long userId, @Param("questionIds") List<Long> questionIds);
+
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("delete from AttemptAnswer a where a.question.id = :questionId")
 	void deleteByQuestionId(@Param("questionId") Long questionId);

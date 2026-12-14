@@ -55,15 +55,36 @@ public class StudyController {
 	@GetMapping("/wrong-notes")
 	public PageResponse<WrongNoteDto> wrongNotes(@AuthenticationPrincipal Long userId,
 			@RequestParam(required = false) String subject, @RequestParam(defaultValue = "false") boolean resolved,
+			@RequestParam(defaultValue = "false") boolean repeated,
 			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-		return wrongNoteService.list(userId, subject, resolved, page, size);
+		return wrongNoteService.list(userId, subject, resolved, repeated, page, size);
+	}
+
+	@Operation(summary = "오답 노트 요약", description = "복습할 문제, 이번 주 복습 완료, 반복 오답, 과목별 개수")
+	@GetMapping("/wrong-notes/summary")
+	public WrongNoteSummary wrongNoteSummary(@AuthenticationPrincipal Long userId) {
+		return wrongNoteService.summary(userId);
+	}
+
+	@Operation(summary = "오답 원인 메모")
+	@PutMapping("/wrong-notes/{id}/memo")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void memo(@AuthenticationPrincipal Long userId, @PathVariable Long id, @Valid @RequestBody MemoRequest req) {
+		wrongNoteService.writeMemo(userId, id, req.memo());
+	}
+
+	@Operation(summary = "복습 완료 처리")
+	@PostMapping("/wrong-notes/{id}/resolve")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void resolve(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+		wrongNoteService.resolve(userId, id);
 	}
 
 	@Operation(summary = "오답 복습 시작", description = "해결하지 못한 오답으로 복습 세트를 만들고 풀이를 바로 시작합니다. 응답은 풀이 시작 응답과 같고, 이후 /api/attempts/{id}/answers/{questionId}로 풉니다. 복습에서 맞히면 오답 노트에서 해결 처리됩니다.")
 	@PostMapping("/wrong-notes/retry")
 	@ResponseStatus(HttpStatus.CREATED)
 	public AttemptDto retry(@AuthenticationPrincipal Long userId, @Valid @RequestBody(required = false) RetryRequest req) {
-		RetryRequest r = req == null ? new RetryRequest(null, null) : req;
-		return wrongNoteService.retry(userId, r.subject(), r.size());
+		RetryRequest r = req == null ? new RetryRequest(null, null, null) : req;
+		return wrongNoteService.retry(userId, r.subject(), r.size(), r.wrongNoteId());
 	}
 }
