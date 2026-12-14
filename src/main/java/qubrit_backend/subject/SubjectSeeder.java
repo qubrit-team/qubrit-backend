@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class SubjectSeeder implements ApplicationRunner {
 
-	private static final List<String> DEFAULTS = List.of("국어", "수학", "영어", "사회", "과학", "한국사");
+	private static final List<String> DEFAULTS = List.of("파이썬", "자료구조", "알고리즘", "데이터베이스", "웹 프로그래밍", "자격증");
 
 	private final SubjectRepository subjectRepository;
 

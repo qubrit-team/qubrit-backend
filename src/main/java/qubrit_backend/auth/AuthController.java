@@ -51,6 +51,15 @@ public class AuthController {
 		authService.sendCode(req.email());
 	}
 
+	@Operation(summary = "비밀번호 재설정 인증코드 발송", description = "가입된 이메일로 6자리 인증코드를 보냅니다. 확인은 /verify-code를 사용합니다.")
+	@ApiResponse(responseCode = "200", description = "발송 성공")
+	@ApiResponse(responseCode = "404", description = "가입되지 않은 이메일")
+	@ApiResponse(responseCode = "429", description = "너무 빠른 재요청")
+	@PostMapping("/password/send-code")
+	public void sendResetCode(@Valid @RequestBody EmailRequest req) {
+		authService.sendResetCode(req.email());
+	}
+
 	@Operation(summary = "인증코드 확인", description = "일치하면 해당 이메일로 가입할 수 있게 됩니다.")
 	@ApiResponse(responseCode = "200", description = "인증 성공")
 	@ApiResponse(responseCode = "400", description = "코드 불일치/만료")

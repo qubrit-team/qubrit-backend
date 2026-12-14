@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -21,6 +22,7 @@ import qubrit_backend.classroom.domain.*;
 import qubrit_backend.classroom.dto.ClassroomRequest;
 import qubrit_backend.classroom.dto.ClassroomSummary;
 import qubrit_backend.classroom.dto.InviteDto;
+import qubrit_backend.classroom.dto.JoinRequestSummary;
 
 @Service
 public class ClassroomService {
@@ -38,10 +40,13 @@ public class ClassroomService {
 	private final ClassroomSetRepository classroomSetRepository;
 	private final ClassroomAssignmentRepository assignmentRepository;
 	private final UserRepository userRepository;
+	private final ClassroomJoinRequestRepository joinRequestRepository;
 
 	public ClassroomService(ClassroomRepository classroomRepository, ClassroomMemberRepository memberRepository,
 			ClassroomInviteRepository inviteRepository, ClassroomSetRepository classroomSetRepository,
-			ClassroomAssignmentRepository assignmentRepository, UserRepository userRepository) {
+			ClassroomAssignmentRepository assignmentRepository, UserRepository userRepository,
+			ClassroomJoinRequestRepository joinRequestRepository) {
+		this.joinRequestRepository = joinRequestRepository;
 		this.classroomRepository = classroomRepository;
 		this.memberRepository = memberRepository;
 		this.inviteRepository = inviteRepository;
@@ -74,10 +79,61 @@ public class ClassroomService {
 	}
 
 	@Transactional
-	public ClassroomSummary join(Long userId, String code) {
+	public Optional<ClassroomSummary> join(Long userId, String code) {
 		Classroom room = classroomRepository.findByJoinCode(code.trim().toUpperCase())
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "참여 코드를 찾을 수 없습니다."));
-		return addMember(room, userId);
+		if (!"APPROVAL".equals(room.getJoinMode()) || memberRepository.existsByClassroomIdAndUserId(room.getId(), userId)) {
+			return Optional.of(addMember(room, userId));
+		}
+		if (joinRequestRepository.existsByClassroomIdAndUserId(room.getId(), userId)) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 승인을 기다리는 중입니다.");
+		}
+		joinRequestRepository.save(new ClassroomJoinRequest(room.getId(), userId));
+		return Optional.empty();
+	}
+
+	@Transactional(readOnly = true)
+	public List<JoinRequestSummary> listJoinRequests(Long userId, Long classroomId) {
+		ownedRoom(userId, classroomId);
+		List<ClassroomJoinRequest> requests = joinRequestRepository.findByClassroomIdOrderByRequestedAtAsc(classroomId);
+		Map<Long, String> nicknames = userRepository
+				.findAllById(requests.stream().map(ClassroomJoinRequest::getUserId).toList()).stream()
+				.collect(Collectors.toMap(User::getId, User::getNickname));
+		return requests.stream()
+				.map(r -> new JoinRequestSummary(r.getId(), r.getUserId(),
+						nicknames.getOrDefault(r.getUserId(), "알 수 없음"), r.getRequestedAt()))
+				.toList();
+	}
+
+	@Transactional
+	public void acceptJoinRequest(Long userId, Long classroomId, Long requestId) {
+		Classroom room = ownedRoom(userId, classroomId);
+		ClassroomJoinRequest request = joinRequest(classroomId, requestId);
+		if (!memberRepository.existsByClassroomIdAndUserId(classroomId, request.getUserId())) {
+			memberRepository.save(new ClassroomMember(room, request.getUserId()));
+		}
+		joinRequestRepository.delete(request);
+	}
+
+	@Transactional
+	public void declineJoinRequest(Long userId, Long classroomId, Long requestId) {
+		ownedRoom(userId, classroomId);
+		joinRequestRepository.delete(joinRequest(classroomId, requestId));
+	}
+
+	private Classroom ownedRoom(Long userId, Long classroomId) {
+		Classroom room = classroomRepository.findById(classroomId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "학급을 찾을 수 없습니다."));
+		if (!room.isOwner(userId)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "방장만 할 수 있습니다.");
+		}
+		return room;
+	}
+
+	private ClassroomJoinRequest joinRequest(Long classroomId, Long requestId) {
+		return joinRequestRepository.findById(requestId)
+				.filter(r -> r.getClassroomId().equals(classroomId))
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "참여 요청을 찾을 수 없습니다."));
 	}
 
 	/** 나에게 온 초대 (대기 중인 것만, 최근 순) */
@@ -136,6 +192,7 @@ public class ClassroomService {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 참여 중인 학급입니다.");
 		}
 		memberRepository.save(new ClassroomMember(room, userId));
+		joinRequestRepository.deleteByClassroomIdAndUserId(room.getId(), userId);
 		return summaries(List.of(room), userId).get(0);
 	}
 
