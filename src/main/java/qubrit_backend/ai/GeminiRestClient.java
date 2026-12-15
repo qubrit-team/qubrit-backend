@@ -6,18 +6,23 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class GeminiRestClient implements GeminiClient {
+
+	private static final Logger log = LoggerFactory.getLogger(GeminiRestClient.class);
 
 	private final GeminiProperties props;
 	private final JsonMapper mapper;
@@ -55,7 +60,18 @@ public class GeminiRestClient implements GeminiClient {
 					.body(mapper.writeValueAsString(body)) // 미리 직렬화해서 Content-Length를 보낸다
 					.retrieve()
 					.body(String.class);
+		} catch (RestClientResponseException e) {
+			log.error("Gemini 호출 실패: status={}, body={}", e.getStatusCode().value(), e.getResponseBodyAsString());
+			int code = e.getStatusCode().value();
+			if (code == 400 || code == 401 || code == 403) {
+				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 키가 올바르지 않거나 사용 권한이 없습니다.");
+			}
+			if (code == 429) {
+				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 사용량 한도를 넘었습니다. 잠시 후 다시 시도해 주세요.");
+			}
+			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 서버 호출에 실패했습니다.");
 		} catch (RestClientException e) {
+			log.error("Gemini 연결 실패: {}", e.getMessage());
 			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 서버 호출에 실패했습니다.");
 		}
 		try {
