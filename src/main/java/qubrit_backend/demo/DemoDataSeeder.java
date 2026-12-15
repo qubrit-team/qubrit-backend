@@ -74,6 +74,8 @@ public class DemoDataSeeder implements ApplicationRunner {
 	private static final String DEPARTMENT = "소프트웨어과";
 	private static final int GRADE = 2;
 	private static final int CLASS_NO = 2;
+	private static final String CLASSROOM_NAME = "미림마고 소프트웨어과 2-2";
+	private static final List<String> CLASSROOM_NAMES = List.of("미림마고 소프트웨어과 2-2", "미림마고 소프트웨어과 2-1");
 	private static final String EXAM_TERM = "2026 2학기 기말고사";
 	private static final LocalDate EXAM_DATE = LocalDate.of(2026, 12, 22);
 	private static final List<String> SUBJECTS = List.of("영어", "자료구조", "통합사회");
@@ -190,11 +192,6 @@ public class DemoDataSeeder implements ApplicationRunner {
 		if (!enabled) {
 			return;
 		}
-		if (userRepository.existsByEmail(TEACHER.email())) {
-			applyCorrections();
-			log.info("시연 데이터: 이미 들어가 있어 건너뜁니다.");
-			return;
-		}
 		Map<String, List<BankQuestion>> bank = mapper.readValue(
 				new ClassPathResource("demo/questions.json").getInputStream(),
 				new TypeReference<Map<String, List<BankQuestion>>>() {
@@ -203,23 +200,37 @@ public class DemoDataSeeder implements ApplicationRunner {
 		Random rng = new Random(20261222L);
 
 		ensureSubjects();
-		User teacher = createUser(TEACHER, false);
+		applyCorrections();
+		User teacher = ensureUser(TEACHER, false);
 		List<User> students = new ArrayList<>();
 		for (Person p : STUDENTS) {
-			students.add(createUser(p, true));
+			students.add(ensureUser(p, true));
 		}
-		User potato = renameLegacyUser();
+		List<User> legacy = renameLegacyUsers();
+		List<User> members = new ArrayList<>(students);
+		members.addAll(legacy);
 
-		Long roomId = createClassroom(teacher, students, potato);
-		List<Plan> plans = new ArrayList<>();
-		plans.addAll(createStudentSets(students, roomId, bank, rng));
-		plans.addAll(createTeacherSets(teacher, roomId, bank, rng));
+		Long roomId = ensureClassroom(teacher, members);
 
-		simulateAttempts(students, plans, rng);
-		addComments(teacher, students, plans, rng);
-		scheduleExam(teacher, students, potato, roomId);
+		if (countSetsOf(teacher, students) == 0) {
+			List<Plan> plans = new ArrayList<>();
+			plans.addAll(createStudentSets(students, roomId, bank, rng));
+			plans.addAll(createTeacherSets(teacher, roomId, bank, rng));
+			simulateAttempts(students, plans, rng);
+			addComments(teacher, students, plans, rng);
+			roomService.writeNotice(teacher.getId(), roomId, "12월 22일 기말고사 대비 문제를 올려뒀어요. 영어, 자료구조, 통합사회 모두 꼭 풀어보세요!");
+			roomService.writeNotice(teacher.getId(), roomId, "친구들이 만든 문제에 코멘트와 좋아요도 남겨 주세요.");
+			log.info("시연 데이터: 문제 세트 {}개와 풀이, 코멘트를 넣었습니다.", plans.size());
+		} else {
+			log.info("시연 데이터: 문제 세트가 이미 있어 문제, 풀이, 코멘트는 건너뜁니다.");
+		}
 
-		log.info("시연 데이터를 넣었습니다. 학급 {}, 문제 세트 {}개, 학생 {}명", roomId, plans.size(), students.size());
+		List<User> everyone = new ArrayList<>(members);
+		everyone.add(teacher);
+		ensureSchedules(everyone);
+
+		log.info("시연 데이터 점검을 마쳤습니다. 학급 {} (선생님 {}), 학급 인원 {}명, 이름을 바꾼 기존 계정 {}개", roomId, teacher.getNickname(),
+				memberRepository.memberIds(roomId).size(), legacy.size());
 	}
 
 	/** 먼저 들어간 시연 데이터가 2-1반, 예전 이메일로 만들어졌다면 지금 기준으로 고친다. 이미 맞으면 아무것도 바꾸지 않는다. */
@@ -247,35 +258,77 @@ public class DemoDataSeeder implements ApplicationRunner {
 		return userRepository.save(user);
 	}
 
-	/** 기존 "천재감자" 계정의 이름을 바꾸고 같은 학교·학과로 맞춘다. 없으면 건너뛴다. */
-	private User renameLegacyUser() {
-		List<User> found = userRepository.findAll().stream()
-				.filter(u -> LEGACY_NICKNAMES.contains(u.getNickname()) && !u.getEmail().endsWith("@e-mirim.hs.kr"))
-				.toList();
-		if (found.isEmpty()) {
-			log.warn("시연 데이터: '천재감자' 계정을 찾지 못해 이름 변경과 학급 참여를 건너뜁니다.");
-			return null;
-		}
-		User user = found.get(0);
-		jdbc.update("update users set nickname = ? where id = ?", NEW_NICKNAME, user.getId());
-		User saved = userRepository.findById(user.getId()).orElseThrow();
-		saved.onboard(SCHOOL, new ArrayList<>(saved.getSubjects()));
-		saved.changeAffiliation(DEPARTMENT, GRADE, CLASS_NO);
-		return userRepository.save(saved);
+	private User ensureUser(Person p, boolean student) {
+		return userRepository.findByEmail(p.email()).orElseGet(() -> createUser(p, student));
 	}
 
-	private Long createClassroom(User teacher, List<User> students, User potato) {
-		Long roomId = classroomService.create(teacher.getId(), new ClassroomRequest("미림마고 소프트웨어과 2-2", null, SCHOOL, GRADE,
-				CLASS_NO, SUBJECTS, "CODE", true)).id();
-		Classroom room = classroomRepository.findById(roomId).orElseThrow();
-		List<User> members = new ArrayList<>(students);
-		if (potato != null) {
-			members.add(potato);
+	/** "천재감자"(이미 바꿨다면 "김하진") 계정을 모두 찾아 이름을 바꾸고 같은 학교·학과·반으로 맞춘다. */
+	private List<User> renameLegacyUsers() {
+		List<User> found = userRepository.findAll().stream()
+				.filter(u -> u.getNickname() != null && LEGACY_NICKNAMES.contains(u.getNickname().trim())
+						&& !u.getEmail().endsWith("@e-mirim.hs.kr"))
+				.toList();
+		if (found.isEmpty()) {
+			log.warn("시연 데이터: '천재감자' 계정을 찾지 못했습니다.");
 		}
-		for (User m : members) {
-			memberRepository.save(new ClassroomMember(room, m.getId()));
+		List<User> result = new ArrayList<>();
+		for (User user : found) {
+			jdbc.update("update users set nickname = ? where id = ?", NEW_NICKNAME, user.getId());
+			User saved = userRepository.findById(user.getId()).orElseThrow();
+			saved.onboard(SCHOOL, new ArrayList<>(saved.getSubjects()));
+			saved.changeAffiliation(DEPARTMENT, GRADE, CLASS_NO);
+			result.add(userRepository.save(saved));
+		}
+		return result;
+	}
+
+	/** 선생님이 연 2-2반을 찾고(없으면 만들고), 소유자를 선생님으로 맞춘 뒤 모두를 멤버로 넣는다. */
+	private Long ensureClassroom(User teacher, List<User> members) {
+		Classroom existing = classroomRepository.findAll().stream()
+				.filter(c -> CLASSROOM_NAMES.contains(c.getName())).findFirst().orElse(null);
+		Long roomId;
+		if (existing == null) {
+			roomId = classroomService.create(teacher.getId(), new ClassroomRequest(CLASSROOM_NAME, null, SCHOOL, GRADE,
+					CLASS_NO, SUBJECTS, "CODE", true)).id();
+		} else {
+			roomId = existing.getId();
+			jdbc.update("update classrooms set owner_id = ?, name = ?, grade = ?, class_no = ?, school = ? where id = ?",
+					teacher.getId(), CLASSROOM_NAME, GRADE, CLASS_NO, SCHOOL, roomId);
+		}
+		Classroom room = classroomRepository.findById(roomId).orElseThrow();
+		List<User> all = new ArrayList<>(members);
+		all.add(teacher);
+		for (User m : all) {
+			if (!memberRepository.existsByClassroomIdAndUserId(roomId, m.getId())) {
+				memberRepository.save(new ClassroomMember(room, m.getId()));
+			}
 		}
 		return roomId;
+	}
+
+	private int countSetsOf(User teacher, List<User> students) {
+		List<Long> ids = new ArrayList<>();
+		ids.add(teacher.getId());
+		students.forEach(u -> ids.add(u.getId()));
+		int total = 0;
+		for (Long id : ids) {
+			Integer n = jdbc.queryForObject("select count(*) from question_sets where owner_id = ?", Integer.class, id);
+			total += n == null ? 0 : n;
+		}
+		return total;
+	}
+
+	/** 기말고사가 없는 사람은 기존 시험 일정을 모두 지우고 12월 22일 기말고사 하나만 넣는다. */
+	private void ensureSchedules(List<User> users) {
+		for (User u : users) {
+			Integer has = jdbc.queryForObject("select count(*) from exam_schedules where user_id = ? and title = ? and exam_date = ?",
+					Integer.class, u.getId(), "기말고사", java.sql.Date.valueOf(EXAM_DATE));
+			if (has != null && has > 0) {
+				continue;
+			}
+			jdbc.update("delete from exam_schedules where user_id = ?", u.getId());
+			scheduleRepository.save(new ExamSchedule(u.getId(), "기말고사", EXAM_DATE, null));
+		}
 	}
 
 	private List<Plan> createStudentSets(List<User> students, Long roomId, Map<String, List<BankQuestion>> bank,
@@ -469,21 +522,6 @@ public class DemoDataSeeder implements ApplicationRunner {
 				commentService.toggleLike(u.getId(), commentId);
 			}
 		}
-	}
-
-	/** 기존 시험 일정은 모두 지우고, 학급 모두의 일정에 기말고사를 넣는다. */
-	private void scheduleExam(User teacher, List<User> students, User potato, Long roomId) {
-		scheduleRepository.deleteAll();
-		List<User> members = new ArrayList<>(students);
-		members.add(teacher);
-		if (potato != null) {
-			members.add(potato);
-		}
-		for (User m : members) {
-			scheduleRepository.save(new ExamSchedule(m.getId(), "기말고사", EXAM_DATE, null));
-		}
-		roomService.writeNotice(teacher.getId(), roomId, "12월 22일 기말고사 대비 문제를 올려뒀어요. 영어, 자료구조, 통합사회 모두 꼭 풀어보세요!");
-		roomService.writeNotice(teacher.getId(), roomId, "친구들이 만든 문제에 코멘트와 좋아요도 남겨 주세요.");
 	}
 
 	private static User pickOther(List<User> users, Long excludeId, Random rng) {
