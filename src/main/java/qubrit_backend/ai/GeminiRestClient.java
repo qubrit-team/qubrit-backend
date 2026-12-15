@@ -23,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class GeminiRestClient implements GeminiClient {
 
 	private static final Logger log = LoggerFactory.getLogger(GeminiRestClient.class);
+	private static final int MAX_ATTEMPTS = 3;
 
 	private final GeminiProperties props;
 	private final JsonMapper mapper;
@@ -52,27 +53,36 @@ public class GeminiRestClient implements GeminiClient {
 				"contents", List.of(Map.of("role", "user", "parts", parts)),
 				"generationConfig", Map.of("responseMimeType", "application/json", "responseSchema", responseSchema));
 
-		String raw;
-		try {
-			raw = http.post().uri("/v1beta/models/{model}:generateContent", props.model())
-					.header("x-goog-api-key", props.apiKey())
-					.contentType(MediaType.APPLICATION_JSON)
-					.body(mapper.writeValueAsString(body)) // 미리 직렬화해서 Content-Length를 보낸다
-					.retrieve()
-					.body(String.class);
-		} catch (RestClientResponseException e) {
-			log.error("Gemini 호출 실패: status={}, body={}", e.getStatusCode().value(), e.getResponseBodyAsString());
-			int code = e.getStatusCode().value();
-			if (code == 400 || code == 401 || code == 403) {
-				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 키가 올바르지 않거나 사용 권한이 없습니다.");
+		String raw = null;
+		for (int attempt = 1; raw == null && attempt <= MAX_ATTEMPTS; attempt++) {
+			try {
+				raw = http.post().uri("/v1beta/models/{model}:generateContent", props.model())
+						.header("x-goog-api-key", props.apiKey())
+						.contentType(MediaType.APPLICATION_JSON)
+						.body(mapper.writeValueAsString(body)) // 미리 직렬화해서 Content-Length를 보낸다
+						.retrieve()
+						.body(String.class);
+			} catch (RestClientResponseException e) {
+				int code = e.getStatusCode().value();
+				log.error("Gemini 호출 실패({}회차): status={}, body={}", attempt, code, e.getResponseBodyAsString());
+				if ((code == 503 || code == 500) && attempt < MAX_ATTEMPTS) {
+					pause(attempt * 2000L);
+					continue;
+				}
+				if (code == 400 || code == 401 || code == 403) {
+					throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 키가 올바르지 않거나 사용 권한이 없습니다.");
+				}
+				if (code == 429) {
+					throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 사용량 한도를 넘었습니다. 잠시 후 다시 시도해 주세요.");
+				}
+				if (code == 503) {
+					throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 서버가 혼잡해요. 잠시 후 다시 시도해 주세요.");
+				}
+				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 서버 호출에 실패했습니다.");
+			} catch (RestClientException e) {
+				log.error("Gemini 연결 실패: {}", e.getMessage());
+				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 서버 호출에 실패했습니다.");
 			}
-			if (code == 429) {
-				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 사용량 한도를 넘었습니다. 잠시 후 다시 시도해 주세요.");
-			}
-			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 서버 호출에 실패했습니다.");
-		} catch (RestClientException e) {
-			log.error("Gemini 연결 실패: {}", e.getMessage());
-			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 서버 호출에 실패했습니다.");
 		}
 		try {
 			JsonNode text = mapper.readTree(raw).path("candidates").path(0).path("content").path("parts").path(0)
@@ -85,6 +95,15 @@ public class GeminiRestClient implements GeminiClient {
 			throw e;
 		} catch (RuntimeException e) {
 			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 응답을 해석하지 못했습니다.");
+		}
+	}
+
+	private static void pause(long millis) {
+		try {
+			Thread.sleep(millis);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 서버 호출이 중단되었습니다.");
 		}
 	}
 }
