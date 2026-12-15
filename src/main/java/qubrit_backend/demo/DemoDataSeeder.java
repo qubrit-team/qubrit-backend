@@ -139,6 +139,7 @@ public class DemoDataSeeder implements ApplicationRunner {
 
 	private final Map<String, Integer> levels = new HashMap<>();
 	private final boolean enabled;
+	private final String myEmail;
 	private final JsonMapper mapper;
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate tx;
@@ -158,7 +159,8 @@ public class DemoDataSeeder implements ApplicationRunner {
 	private final SetMetricsService metrics;
 	private final CommentService commentService;
 
-	public DemoDataSeeder(@Value("${qubrit.demo-data.enabled:false}") boolean enabled, JsonMapper mapper,
+	public DemoDataSeeder(@Value("${qubrit.demo-data.enabled:false}") boolean enabled,
+			@Value("${qubrit.demo-data.my-email:}") String myEmail, JsonMapper mapper,
 			JdbcTemplate jdbc, TransactionTemplate tx, PasswordEncoder passwordEncoder, UserRepository userRepository,
 			SubjectRepository subjectRepository, ClassroomService classroomService, ClassroomRoomService roomService,
 			ClassroomRepository classroomRepository, ClassroomMemberRepository memberRepository,
@@ -167,6 +169,7 @@ public class DemoDataSeeder implements ApplicationRunner {
 			AttemptAnswerRepository answerRepository, WrongNoteRepository wrongNoteRepository,
 			SetMetricsService metrics, CommentService commentService) {
 		this.enabled = enabled;
+		this.myEmail = myEmail == null ? "" : myEmail.trim();
 		this.mapper = mapper;
 		this.jdbc = jdbc;
 		this.tx = tx;
@@ -258,18 +261,26 @@ public class DemoDataSeeder implements ApplicationRunner {
 		return userRepository.save(user);
 	}
 
+	private static boolean isLegacyName(String nickname) {
+		if (nickname == null) {
+			return false;
+		}
+		String n = java.text.Normalizer.normalize(nickname, java.text.Normalizer.Form.NFC).replaceAll("\\s+", "");
+		return n.contains("천재감자") || n.equals(NEW_NICKNAME);
+	}
+
 	private User ensureUser(Person p, boolean student) {
 		return userRepository.findByEmail(p.email()).orElseGet(() -> createUser(p, student));
 	}
 
 	/** "천재감자"(이미 바꿨다면 "김하진") 계정을 모두 찾아 이름을 바꾸고 같은 학교·학과·반으로 맞춘다. */
 	private List<User> renameLegacyUsers() {
-		List<User> found = userRepository.findAll().stream()
-				.filter(u -> u.getNickname() != null && LEGACY_NICKNAMES.contains(u.getNickname().trim())
-						&& !u.getEmail().endsWith("@e-mirim.hs.kr"))
+		List<User> others = userRepository.findAll().stream().filter(u -> !u.getEmail().endsWith("@e-mirim.hs.kr")).toList();
+		List<User> found = others.stream().filter(u -> isLegacyName(u.getNickname()) || u.getEmail().equalsIgnoreCase(myEmail))
 				.toList();
 		if (found.isEmpty()) {
-			log.warn("시연 데이터: '천재감자' 계정을 찾지 못했습니다.");
+			log.warn("시연 데이터: '천재감자' 계정을 찾지 못했습니다. 시연 계정이 아닌 기존 계정은 {}개입니다.", others.size());
+			others.stream().limit(30).forEach(u -> log.warn("  기존 계정: id={}, 이메일={}, 닉네임=[{}]", u.getId(), u.getEmail(), u.getNickname()));
 		}
 		List<User> result = new ArrayList<>();
 		for (User user : found) {
