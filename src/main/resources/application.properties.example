@@ -42,3 +42,6 @@ mailer.from=${MAILER_FROM:${MAILER_USER:}}
 
 # 나이스 교육정보 개방 포털 인증키 (없으면 학과 일부가 빠질 수 있음)
 neis.key=${NEIS_KEY:}
+
+# 시연용 데이터(학급, 문제, 풀이, 코멘트)를 한 번 넣고 싶을 때만 true로 바꾼다. 이미 들어가 있으면 건너뛴다.
+qubrit.demo-data.enabled=false
