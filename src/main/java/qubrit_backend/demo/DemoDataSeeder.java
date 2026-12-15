@@ -275,7 +275,10 @@ public class DemoDataSeeder implements ApplicationRunner {
 
 	/** "천재감자"(이미 바꿨다면 "김하진") 계정을 모두 찾아 이름을 바꾸고 같은 학교·학과·반으로 맞춘다. */
 	private List<User> renameLegacyUsers() {
-		List<User> others = userRepository.findAll().stream().filter(u -> !u.getEmail().endsWith("@e-mirim.hs.kr")).toList();
+		Set<String> seedEmails = new HashSet<>();
+		seedEmails.add(TEACHER.email().toLowerCase());
+		STUDENTS.forEach(p -> seedEmails.add(p.email().toLowerCase()));
+		List<User> others = userRepository.findAll().stream().filter(u -> !seedEmails.contains(u.getEmail().toLowerCase())).toList();
 		List<User> found = others.stream().filter(u -> isLegacyName(u.getNickname()) || u.getEmail().equalsIgnoreCase(myEmail))
 				.toList();
 		if (found.isEmpty()) {
