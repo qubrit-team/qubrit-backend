@@ -73,7 +73,7 @@ public class DemoDataSeeder implements ApplicationRunner {
 	private static final String SCHOOL = "미림마이스터고등학교";
 	private static final String DEPARTMENT = "소프트웨어과";
 	private static final int GRADE = 2;
-	private static final int CLASS_NO = 1;
+	private static final int CLASS_NO = 2;
 	private static final String EXAM_TERM = "2026 2학기 기말고사";
 	private static final LocalDate EXAM_DATE = LocalDate.of(2026, 12, 22);
 	private static final List<String> SUBJECTS = List.of("영어", "자료구조", "통합사회");
@@ -88,7 +88,7 @@ public class DemoDataSeeder implements ApplicationRunner {
 			new Person("이서준", "tjwns@e-mirim.hs.kr", "tjwns1234@@", 0.88),
 			new Person("박지민", "wlals@e-mirim.hs.kr", "wlals1234@@", 0.62),
 			new Person("최수아", "tndk@e-mirim.hs.kr", "tndk1234@@", 0.76),
-			new Person("정도윤", "ehdbS@e-mirim.hs.kr", "ehdbS1234@@", 0.50),
+			new Person("정도윤", "ehbds@e-mirim.hs.kr", "ehdbS1234@@", 0.50),
 			new Person("강하음", "gkdma@e-mirim.hs.kr", "gkdma1234@@", 0.82),
 			new Person("조민재", "alswo@e-mirim.hs.kr", "alswo1234@@", 0.68),
 			new Person("윤서연", "tjdus@e-mirim.hs.kr", "tjdus1234@@", 0.57));
@@ -191,6 +191,7 @@ public class DemoDataSeeder implements ApplicationRunner {
 			return;
 		}
 		if (userRepository.existsByEmail(TEACHER.email())) {
+			applyCorrections();
 			log.info("시연 데이터: 이미 들어가 있어 건너뜁니다.");
 			return;
 		}
@@ -219,6 +220,16 @@ public class DemoDataSeeder implements ApplicationRunner {
 		scheduleExam(teacher, students, potato, roomId);
 
 		log.info("시연 데이터를 넣었습니다. 학급 {}, 문제 세트 {}개, 학생 {}명", roomId, plans.size(), students.size());
+	}
+
+	/** 먼저 들어간 시연 데이터가 2-1반, 예전 이메일로 만들어졌다면 지금 기준으로 고친다. 이미 맞으면 아무것도 바꾸지 않는다. */
+	private void applyCorrections() {
+		jdbc.update("update users set email = ? where email = ?", "ehbds@e-mirim.hs.kr", "ehdbS@e-mirim.hs.kr");
+		jdbc.update("update users set class_no = ? where class_no is not null and school = ? and department = ? and email like '%@e-mirim.hs.kr'",
+				CLASS_NO, SCHOOL, DEPARTMENT);
+		jdbc.update("update users set class_no = ? where nickname = ? and school = ?", CLASS_NO, NEW_NICKNAME, SCHOOL);
+		jdbc.update("update classrooms set name = ?, class_no = ? where name = ?", "미림마고 소프트웨어과 2-2", CLASS_NO,
+				"미림마고 소프트웨어과 2-1");
 	}
 
 	private void ensureSubjects() {
@@ -254,7 +265,7 @@ public class DemoDataSeeder implements ApplicationRunner {
 	}
 
 	private Long createClassroom(User teacher, List<User> students, User potato) {
-		Long roomId = classroomService.create(teacher.getId(), new ClassroomRequest("미림마고 소프트웨어과 2-1", null, SCHOOL, GRADE,
+		Long roomId = classroomService.create(teacher.getId(), new ClassroomRequest("미림마고 소프트웨어과 2-2", null, SCHOOL, GRADE,
 				CLASS_NO, SUBJECTS, "CODE", true)).id();
 		Classroom room = classroomRepository.findById(roomId).orElseThrow();
 		List<User> members = new ArrayList<>(students);
