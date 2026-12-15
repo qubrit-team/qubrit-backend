@@ -37,6 +37,14 @@ import qubrit_backend.comment.CommentRequest;
 import qubrit_backend.comment.CommentService;
 import qubrit_backend.comment.CommentType;
 import qubrit_backend.quiz.QuestionSetService;
+import qubrit_backend.review.QualityService;
+import qubrit_backend.review.QuestionReview;
+import qubrit_backend.review.QuestionReviewRepository;
+import qubrit_backend.review.QuestionVote;
+import qubrit_backend.review.QuestionVoteRepository;
+import qubrit_backend.review.ReviewVerdict;
+import qubrit_backend.review.VoteReason;
+import qubrit_backend.review.VoteType;
 import qubrit_backend.quiz.SetMetricsService;
 import qubrit_backend.quiz.domain.Attempt;
 import qubrit_backend.quiz.domain.AttemptAnswer;
@@ -44,6 +52,7 @@ import qubrit_backend.quiz.domain.AttemptAnswerRepository;
 import qubrit_backend.quiz.domain.AttemptRepository;
 import qubrit_backend.quiz.domain.Question;
 import qubrit_backend.quiz.domain.QuestionChoice;
+import qubrit_backend.quiz.domain.QuestionRepository;
 import qubrit_backend.quiz.domain.QuestionSet;
 import qubrit_backend.quiz.domain.QuestionSetRepository;
 import qubrit_backend.quiz.domain.QuestionType;
@@ -127,6 +136,9 @@ public class DemoDataSeeder implements ApplicationRunner {
 	private static final List<String> QUESTIONS = List.of("이 문제 해설이 조금 어려워요. 한 번만 더 설명해 줄 수 있어요?", "정답 근거가 어느 부분인지 알려줄 수 있나요?",
 			"비슷한 유형이 시험에 나올까요?");
 	private static final List<String> ERRORS = List.of("보기 표현이 조금 애매한 것 같아요. 한번 확인해 주세요!");
+	private static final List<String> AI_ISSUES = List.of("정답과 비슷한 오답 보기가 있어 헷갈릴 수 있어요.", "문제 표현이 조금 모호해요. 조건을 더 분명히 써 주세요.",
+			"해설이 정답의 근거를 충분히 설명하지 않아요.", "단답형 정답으로 인정할 표기가 여러 개일 수 있어요.");
+
 	private static final List<String> REPLIES = List.of("해설을 조금 더 풀어서 적어뒀어요. 다시 한 번 풀어보세요!", "필기 정리 부분을 보면 바로 나와 있어요. 같이 확인해 봐요.",
 			"확인해 볼게요, 알려줘서 고마워요!");
 
@@ -158,6 +170,10 @@ public class DemoDataSeeder implements ApplicationRunner {
 	private final WrongNoteRepository wrongNoteRepository;
 	private final SetMetricsService metrics;
 	private final CommentService commentService;
+	private final QuestionRepository questionRepository;
+	private final QuestionVoteRepository voteRepository;
+	private final QuestionReviewRepository reviewRepository;
+	private final QualityService quality;
 
 	public DemoDataSeeder(@Value("${qubrit.demo-data.enabled:false}") boolean enabled,
 			@Value("${qubrit.demo-data.my-email:}") String myEmail, JsonMapper mapper,
@@ -167,7 +183,8 @@ public class DemoDataSeeder implements ApplicationRunner {
 			ExamScheduleRepository scheduleRepository, QuestionSetService setService,
 			QuestionSetRepository setRepository, AttemptRepository attemptRepository,
 			AttemptAnswerRepository answerRepository, WrongNoteRepository wrongNoteRepository,
-			SetMetricsService metrics, CommentService commentService) {
+			SetMetricsService metrics, CommentService commentService, QuestionRepository questionRepository,
+			QuestionVoteRepository voteRepository, QuestionReviewRepository reviewRepository, QualityService quality) {
 		this.enabled = enabled;
 		this.myEmail = myEmail == null ? "" : myEmail.trim();
 		this.mapper = mapper;
@@ -188,6 +205,10 @@ public class DemoDataSeeder implements ApplicationRunner {
 		this.wrongNoteRepository = wrongNoteRepository;
 		this.metrics = metrics;
 		this.commentService = commentService;
+		this.questionRepository = questionRepository;
+		this.voteRepository = voteRepository;
+		this.reviewRepository = reviewRepository;
+		this.quality = quality;
 	}
 
 	@Override
@@ -227,6 +248,8 @@ public class DemoDataSeeder implements ApplicationRunner {
 		} else {
 			log.info("시연 데이터: 문제 세트가 이미 있어 문제, 풀이, 코멘트는 건너뜁니다.");
 		}
+
+		seedTrust(teacher, students);
 
 		List<User> everyone = new ArrayList<>(members);
 		everyone.add(teacher);
@@ -536,6 +559,102 @@ public class DemoDataSeeder implements ApplicationRunner {
 				commentService.toggleLike(u.getId(), commentId);
 			}
 		}
+	}
+
+	/**
+	 * 신뢰도(문항 좋아요·신고)와 AI 검증 결과를 넣는다. 풀이한 학생이 푼 문제에만 평가하고,
+	 * 평가가 이미 있으면 건너뛴다. 세트마다 품질이 달라서 신뢰도가 고르게 퍼진다.
+	 */
+	private void seedTrust(User teacher, List<User> students) {
+		Integer votes = jdbc.queryForObject("select count(*) from question_votes", Integer.class);
+		Integer reviews = jdbc.queryForObject("select count(*) from question_reviews", Integer.class);
+		if ((votes != null && votes > 0) || (reviews != null && reviews > 0)) {
+			log.info("시연 데이터: 신뢰도 평가가 이미 있어 건너뜁니다.");
+			return;
+		}
+		Random rng = new Random(77L);
+		Map<Long, Double> upRate = new HashMap<>();
+		Set<Long> teacherSetIds = new HashSet<>();
+		List<Long> ownerIds = new ArrayList<>();
+		ownerIds.add(teacher.getId());
+		students.forEach(u -> ownerIds.add(u.getId()));
+		for (Long ownerId : ownerIds) {
+			for (Long setId : jdbc.queryForList("select id from question_sets where owner_id = ? order by id", Long.class, ownerId)) {
+				boolean byTeacher = ownerId.equals(teacher.getId());
+				if (byTeacher) {
+					teacherSetIds.add(setId);
+				}
+				upRate.put(setId, byTeacher ? 0.96 : 0.55 + rng.nextDouble() * 0.38);
+			}
+		}
+
+		List<Map<String, Object>> solved = jdbc.queryForList(
+				"select a.user_id, a.set_id, aa.question_id, aa.is_correct from attempt_answers aa "
+						+ "join attempts a on a.id = aa.attempt_id join question_sets s on s.id = a.set_id "
+						+ "where s.owner_id <> a.user_id and a.status = 'DONE' order by a.id, aa.id");
+		Map<Long, Boolean> weakQuestion = new HashMap<>();
+		Set<String> voted = new HashSet<>();
+		tx.executeWithoutResult(status -> {
+			for (Map<String, Object> row : solved) {
+				Long userId = ((Number) row.get("user_id")).longValue();
+				Long setId = ((Number) row.get("set_id")).longValue();
+				Long questionId = ((Number) row.get("question_id")).longValue();
+				boolean correct = (Boolean) row.get("is_correct");
+				if (rng.nextDouble() > 0.55 || !voted.add(questionId + ":" + userId)) {
+					continue;
+				}
+				boolean weak = weakQuestion.computeIfAbsent(questionId, id -> !teacherSetIds.contains(setId) && rng.nextDouble() < 0.14);
+				double up = weak ? 0.3 : upRate.get(setId);
+				boolean like = rng.nextDouble() < up;
+				VoteReason reason = like ? null : reasonFor(correct, rng);
+				questionRepository.findById(questionId)
+						.ifPresent(q -> voteRepository.save(new QuestionVote(q, userId, like ? VoteType.UP : VoteType.DOWN, reason)));
+			}
+		});
+		voteRepository.flush();
+
+		List<Map<String, Object>> questions = jdbc.queryForList(
+				"select q.id, q.set_id from questions q join question_sets s on s.id = q.set_id where s.owner_id in ("
+						+ ownerIds.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")) + ") order by q.id");
+		tx.executeWithoutResult(status -> {
+			for (Map<String, Object> row : questions) {
+				Long questionId = ((Number) row.get("id")).longValue();
+				Long setId = ((Number) row.get("set_id")).longValue();
+				double roll = rng.nextDouble();
+				ReviewVerdict verdict = null;
+				String issues = "";
+				if (teacherSetIds.contains(setId) || roll < 0.62) {
+					verdict = ReviewVerdict.PASS;
+				} else if (roll < 0.84) {
+					verdict = ReviewVerdict.WARN;
+					issues = AI_ISSUES.get(rng.nextInt(AI_ISSUES.size()));
+				}
+				if (verdict != null) {
+					final ReviewVerdict v = verdict;
+					final String text = issues;
+					questionRepository.findById(questionId).ifPresent(q -> reviewRepository.save(new QuestionReview(q, v, text)));
+				}
+			}
+		});
+		reviewRepository.flush();
+
+		tx.executeWithoutResult(status -> {
+			for (Map<String, Object> row : questions) {
+				questionRepository.findById(((Number) row.get("id")).longValue()).ifPresent(quality::recompute);
+			}
+		});
+		for (Long setId : upRate.keySet()) {
+			metrics.refresh(setId);
+		}
+		log.info("시연 데이터: 신뢰도 평가 {}건과 AI 검증 결과를 넣었습니다.", voted.size());
+	}
+
+	private static VoteReason reasonFor(boolean correct, Random rng) {
+		double roll = rng.nextDouble();
+		if (correct) {
+			return roll < 0.5 ? VoteReason.TOO_EASY : roll < 0.8 ? VoteReason.AMBIGUOUS : VoteReason.OTHER;
+		}
+		return roll < 0.35 ? VoteReason.AMBIGUOUS : roll < 0.6 ? VoteReason.TOO_HARD : roll < 0.85 ? VoteReason.WRONG_ANSWER : VoteReason.OTHER;
 	}
 
 	private static User pickOther(List<User> users, Long excludeId, Random rng) {
