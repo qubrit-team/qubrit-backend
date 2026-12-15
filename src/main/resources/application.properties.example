@@ -17,7 +17,7 @@ jwt.expiration-ms=3600000
 
 # Gemini (키는 환경변수 GEMINI_API_KEY 또는 여기에 직접 입력, 커밋 금지)
 gemini.api-key=${GEMINI_API_KEY:}
-gemini.model=gemini-2.5-flash
+gemini.model=gemini-3.5-flash-lite
 gemini.base-url=https://generativelanguage.googleapis.com
 
 # 학습 자료 파일 저장 위치와 업로드 크기 제한
