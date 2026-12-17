@@ -12,6 +12,8 @@ import qubrit_backend.ai.Difficulty;
 
 public interface QuestionSetRepository extends JpaRepository<QuestionSet, Long> {
 
+	List<QuestionSet> findByMaterialIdOrderByCreatedAtDesc(Long materialId);
+
 	Optional<QuestionSet> findByShareCode(String shareCode);
 
 	boolean existsByShareCode(String shareCode);
