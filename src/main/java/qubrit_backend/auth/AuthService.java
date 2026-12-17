@@ -9,6 +9,7 @@ import qubrit_backend.auth.domain.User;
 import qubrit_backend.auth.domain.UserRepository;
 import qubrit_backend.auth.dto.EmailCheckResponse;
 import qubrit_backend.auth.dto.LoginRequest;
+import qubrit_backend.auth.dto.PasswordResetRequest;
 import qubrit_backend.auth.dto.SignupRequest;
 import qubrit_backend.auth.dto.TokenResponse;
 import qubrit_backend.auth.jwt.JwtProvider;
@@ -54,6 +55,15 @@ public class AuthService {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "가입되지 않은 이메일입니다.");
 		}
 		verificationService.sendCode(email);
+	}
+
+	@Transactional
+	public void resetPassword(PasswordResetRequest req) {
+		User user = userRepository.findByEmail(req.email())
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "가입되지 않은 이메일입니다."));
+		verificationService.verify(req.email(), req.code());
+		verificationService.consumeVerified(req.email());
+		user.changePassword(passwordEncoder.encode(req.password()));
 	}
 
 	public void verifyCode(String email, String code) {
