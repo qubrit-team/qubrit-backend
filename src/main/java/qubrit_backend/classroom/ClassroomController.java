@@ -7,12 +7,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import qubrit_backend.classroom.dto.ClassroomRequest;
 import qubrit_backend.classroom.dto.ClassroomSummary;
 import qubrit_backend.classroom.dto.InviteDto;
 import qubrit_backend.classroom.dto.JoinRequest;
+import qubrit_backend.classroom.dto.JoinRequestSummary;
 
 @Tag(name = "학급", description = "학급 만들기, 참여 코드로 참여, 내 학급 목록")
 @RestController
@@ -44,11 +46,36 @@ public class ClassroomController {
 
 	@Operation(summary = "참여 코드로 학급 참여", description = "대소문자 구분 없이 참여 코드를 받습니다.")
 	@ApiResponse(responseCode = "200", description = "참여 성공")
+	@ApiResponse(responseCode = "202", description = "방장 승인 대기")
 	@ApiResponse(responseCode = "404", description = "참여 코드를 찾을 수 없음")
 	@ApiResponse(responseCode = "409", description = "이미 참여 중인 학급")
 	@PostMapping("/join")
-	public ClassroomSummary join(@AuthenticationPrincipal Long userId, @Valid @RequestBody JoinRequest req) {
-		return service.join(userId, req.code());
+	public ResponseEntity<ClassroomSummary> join(@AuthenticationPrincipal Long userId, @Valid @RequestBody JoinRequest req) {
+		return service.join(userId, req.code())
+				.map(ResponseEntity::ok)
+				.orElseGet(() -> ResponseEntity.accepted().build());
+	}
+
+	@Operation(summary = "참여 요청 목록", description = "방장만 조회할 수 있습니다.")
+	@GetMapping("/{classroomId}/requests")
+	public List<JoinRequestSummary> listJoinRequests(@AuthenticationPrincipal Long userId, @PathVariable Long classroomId) {
+		return service.listJoinRequests(userId, classroomId);
+	}
+
+	@Operation(summary = "참여 요청 수락")
+	@PostMapping("/{classroomId}/requests/{requestId}/accept")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void acceptJoinRequest(@AuthenticationPrincipal Long userId, @PathVariable Long classroomId,
+			@PathVariable Long requestId) {
+		service.acceptJoinRequest(userId, classroomId, requestId);
+	}
+
+	@Operation(summary = "참여 요청 거절")
+	@PostMapping("/{classroomId}/requests/{requestId}/decline")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void declineJoinRequest(@AuthenticationPrincipal Long userId, @PathVariable Long classroomId,
+			@PathVariable Long requestId) {
+		service.declineJoinRequest(userId, classroomId, requestId);
 	}
 
 	@Operation(summary = "받은 초대 목록", description = "아직 응답하지 않은 초대를 최근 순으로 돌려줍니다.")

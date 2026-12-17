@@ -12,7 +12,7 @@ import qubrit_backend.quiz.domain.Visibility;
 public record SetRequest(
 		@NotBlank @Size(max = 100) String title,
 		@Size(max = 500) String description,
-		@Schema(description = "과목 이름", example = "국어") @NotBlank String subject,
+		@Schema(description = "과목 이름", example = "파이썬") @NotBlank String subject,
 		@Schema(description = "공개 범위, 생략하면 PUBLIC") Visibility visibility,
 		@Valid @Size(max = 100) List<QuestionRequest> questions) {
 }

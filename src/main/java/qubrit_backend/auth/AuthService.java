@@ -49,6 +49,13 @@ public class AuthService {
 		verificationService.sendCode(email);
 	}
 
+	public void sendResetCode(String email) {
+		if (!userRepository.existsByEmail(email)) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "가입되지 않은 이메일입니다.");
+		}
+		verificationService.sendCode(email);
+	}
+
 	public void verifyCode(String email, String code) {
 		verificationService.verify(email, code);
 	}
