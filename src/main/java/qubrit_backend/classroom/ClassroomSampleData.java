@@ -132,7 +132,9 @@ public class ClassroomSampleData implements ApplicationRunner {
 			QuestionSet set = setRepository.save(new QuestionSet(owner.getId(), subjectOf(subject),
 					"[예시] " + room.getName() + " 기출 " + UUID.randomUUID().toString().substring(0, 4), null, code(),
 					Visibility.PRIVATE, SetSource.MANUAL, SetStatus.PUBLISHED));
-			classroomSetRepository.save(new ClassroomSet(room.getId(), set.getId(), sharedAt));
+			ClassroomSet shared = new ClassroomSet(room.getId(), set.getId(), sharedAt);
+			shared.describe("EXAM", "2025 2학기 기말고사", owner.getId());
+			classroomSetRepository.save(shared);
 		}
 	}
 

@@ -22,6 +22,17 @@ public class ClassroomSet {
 	@Column(name = "shared_at", nullable = false)
 	private Instant sharedAt;
 
+	// EXAM(학교 기출) | FRIEND(친구 문제). 예전 데이터는 null이며 학교 기출로 본다
+	@Column(length = 10)
+	private String kind;
+
+	// 예: 2025 2학기 기말고사
+	@Column(name = "exam_term", length = 40)
+	private String examTerm;
+
+	@Column(name = "uploader_id")
+	private Long uploaderId;
+
 	protected ClassroomSet() {
 	}
 
@@ -31,6 +42,15 @@ public class ClassroomSet {
 		this.sharedAt = sharedAt;
 	}
 
+	public void describe(String kind, String examTerm, Long uploaderId) {
+		this.kind = kind;
+		this.examTerm = examTerm;
+		this.uploaderId = uploaderId;
+	}
+
+	public String getKind() { return kind == null ? "EXAM" : kind; }
+	public String getExamTerm() { return examTerm; }
+	public Long getUploaderId() { return uploaderId; }
 	public Long getClassroomId() { return classroomId; }
 	public Long getSetId() { return setId; }
 	public Instant getSharedAt() { return sharedAt; }

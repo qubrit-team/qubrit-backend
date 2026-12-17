@@ -1,6 +1,5 @@
 package qubrit_backend.classroom;
 
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -27,10 +26,6 @@ import qubrit_backend.classroom.dto.JoinRequestSummary;
 @Service
 public class ClassroomService {
 
-	// 헷갈리는 글자(0/O, 1/I)는 뺀 참여 코드 문자
-	private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-	private static final int CODE_LENGTH = 8;
-	private static final SecureRandom RANDOM = new SecureRandom();
 	private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
 	private static final int NEW_SET_DAYS = 7;
 
@@ -41,11 +36,13 @@ public class ClassroomService {
 	private final ClassroomAssignmentRepository assignmentRepository;
 	private final UserRepository userRepository;
 	private final ClassroomJoinRequestRepository joinRequestRepository;
+	private final JoinCodes joinCodes;
 
 	public ClassroomService(ClassroomRepository classroomRepository, ClassroomMemberRepository memberRepository,
 			ClassroomInviteRepository inviteRepository, ClassroomSetRepository classroomSetRepository,
 			ClassroomAssignmentRepository assignmentRepository, UserRepository userRepository,
-			ClassroomJoinRequestRepository joinRequestRepository) {
+			ClassroomJoinRequestRepository joinRequestRepository, JoinCodes joinCodes) {
+		this.joinCodes = joinCodes;
 		this.joinRequestRepository = joinRequestRepository;
 		this.classroomRepository = classroomRepository;
 		this.memberRepository = memberRepository;
@@ -69,7 +66,8 @@ public class ClassroomService {
 		if (main.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "과목을 하나 이상 골라 주세요.");
 		}
-		Classroom room = new Classroom(userId, main, req.name().trim(), newJoinCode());
+		Classroom room = new Classroom(userId, main, req.name().trim(), "");
+		room.renewJoinCode(joinCodes.next(), joinCodes.expiry());
 		room.applySettings(req.school() == null ? null : req.school().trim(), req.grade(), req.classNo(),
 				String.join(",", subjects), req.joinMode() == null ? "APPROVAL" : req.joinMode(),
 				req.memberUploadAllowed() == null || req.memberUploadAllowed());
@@ -79,16 +77,17 @@ public class ClassroomService {
 	}
 
 	@Transactional
-	public Optional<ClassroomSummary> join(Long userId, String code) {
-		Classroom room = classroomRepository.findByJoinCode(code.trim().toUpperCase())
-				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "참여 코드를 찾을 수 없습니다."));
+	public Optional<ClassroomSummary> join(Long userId, String code, String via) {
+		Classroom room = joinCodes.find(code);
 		if (!"APPROVAL".equals(room.getJoinMode()) || memberRepository.existsByClassroomIdAndUserId(room.getId(), userId)) {
 			return Optional.of(addMember(room, userId));
 		}
 		if (joinRequestRepository.existsByClassroomIdAndUserId(room.getId(), userId)) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 승인을 기다리는 중입니다.");
 		}
-		joinRequestRepository.save(new ClassroomJoinRequest(room.getId(), userId));
+		ClassroomJoinRequest request = new ClassroomJoinRequest(room.getId(), userId);
+		request.through("LINK".equals(via) ? "LINK" : "CODE");
+		joinRequestRepository.save(request);
 		return Optional.empty();
 	}
 
@@ -101,7 +100,7 @@ public class ClassroomService {
 				.collect(Collectors.toMap(User::getId, User::getNickname));
 		return requests.stream()
 				.map(r -> new JoinRequestSummary(r.getId(), r.getUserId(),
-						nicknames.getOrDefault(r.getUserId(), "알 수 없음"), r.getRequestedAt()))
+						nicknames.getOrDefault(r.getUserId(), "알 수 없음"), r.getRequestedAt(), r.getVia()))
 				.toList();
 	}
 
@@ -221,18 +220,5 @@ public class ClassroomService {
 
 	private static Map<Long, Integer> counts(List<Object[]> rows) {
 		return rows.stream().collect(Collectors.toMap(row -> (Long) row[0], row -> ((Long) row[1]).intValue()));
-	}
-
-	private String newJoinCode() {
-		while (true) {
-			StringBuilder sb = new StringBuilder(CODE_LENGTH);
-			for (int i = 0; i < CODE_LENGTH; i++) {
-				sb.append(CODE_CHARS.charAt(RANDOM.nextInt(CODE_CHARS.length())));
-			}
-			String code = sb.toString();
-			if (!classroomRepository.existsByJoinCode(code)) {
-				return code;
-			}
-		}
 	}
 }
