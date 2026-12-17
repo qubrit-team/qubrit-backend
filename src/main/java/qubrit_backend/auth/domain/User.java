@@ -33,6 +33,14 @@ public class User {
 	@Column(name = "weekly_goal", nullable = false, columnDefinition = "integer not null default 15")
 	private int weeklyGoal = 15;
 
+	@Column(length = 40)
+	private String department;
+
+	private Integer grade;
+
+	@Column(name = "class_no")
+	private Integer classNo;
+
 	protected User() {
 	}
 
@@ -43,6 +51,15 @@ public class User {
 		this.subjects = new ArrayList<>(subjects);
 	}
 
+	public void changeAffiliation(String department, Integer grade, Integer classNo) {
+		this.department = department;
+		this.grade = grade;
+		this.classNo = classNo;
+	}
+
+	public String getDepartment() { return department; }
+	public Integer getGrade() { return grade; }
+	public Integer getClassNo() { return classNo; }
 	public int getWeeklyGoal() { return weeklyGoal; }
 	public void changeWeeklyGoal(int weeklyGoal) { this.weeklyGoal = weeklyGoal; }
 

@@ -96,7 +96,7 @@ public class QuestionGenerator {
 				choices.add(new ChoiceRequest(c.path("content").asString(""), c.path("correct").asBoolean(false)));
 			}
 			result.add(new QuestionRequest(type, q.path("content").asString(""), null, nullIfBlank(q.path("explanation").asString("")),
-					nullIfBlank(q.path("answerText").asString("")), choices, null));
+					nullIfBlank(q.path("answerText").asString("")), choices, null, null));
 		}
 		return result.stream().limit(count).toList();
 	}

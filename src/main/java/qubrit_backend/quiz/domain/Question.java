@@ -50,6 +50,10 @@ public class Question {
 	@Column(nullable = false, columnDefinition = "integer not null default 1")
 	private int points = 1;
 
+	// 문제 구성 막대에 묶어 보여줄 개념 (예: 슬라이싱)
+	@Column(length = 40)
+	private String concept;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt = Instant.now();
 
@@ -90,6 +94,8 @@ public class Question {
 		}
 	}
 
+	public void applyConcept(String concept) { this.concept = concept; }
+
 	public void copiedFrom(Long originQuestionId) { this.originQuestionId = originQuestionId; }
 
 	public void applyQuality(QualityStatus status) { this.qualityStatus = status; }
@@ -99,6 +105,7 @@ public class Question {
 	void setPosition(int position) { this.position = position; }
 
 	public Long getId() { return id; }
+	public String getConcept() { return concept; }
 	public int getPoints() { return points; }
 	public Long getOriginQuestionId() { return originQuestionId; }
 	public QuestionSet getQuestionSet() { return questionSet; }

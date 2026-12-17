@@ -12,9 +12,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import qubrit_backend.ai.Difficulty;
 import qubrit_backend.auth.domain.User;
 import qubrit_backend.auth.domain.UserRepository;
 import qubrit_backend.classroom.domain.ClassroomMemberRepository;
+import qubrit_backend.comment.SetCommentRepository;
 import qubrit_backend.quiz.domain.*;
 import qubrit_backend.quiz.dto.*;
 import qubrit_backend.review.QualityService;
@@ -39,11 +41,14 @@ public class QuestionSetService {
 	private final QualityService quality;
 	private final SetMetricsService metrics;
 	private final ClassroomMemberRepository memberRepository;
+	private final SetCommentRepository commentRepository;
 
 	public QuestionSetService(QuestionSetRepository setRepository, QuestionRepository questionRepository,
 			SubjectRepository subjectRepository, UserRepository userRepository, AttemptRepository attemptRepository,
 			AttemptAnswerRepository answerRepository, WrongNoteRepository wrongNoteRepository,
-			QualityService quality, SetMetricsService metrics, ClassroomMemberRepository memberRepository) {
+			QualityService quality, SetMetricsService metrics, ClassroomMemberRepository memberRepository,
+			SetCommentRepository commentRepository) {
+		this.commentRepository = commentRepository;
 		this.memberRepository = memberRepository;
 		this.quality = quality;
 		this.metrics = metrics;
@@ -54,6 +59,19 @@ public class QuestionSetService {
 		this.questionRepository = questionRepository;
 		this.subjectRepository = subjectRepository;
 		this.userRepository = userRepository;
+	}
+
+	private void classify(QuestionSet set, Long userId, SetRequest req) {
+		User owner = userRepository.findById(userId).orElseThrow();
+		List<String> tags = req.tags() == null ? List.copyOf(set.getTags())
+				: req.tags().stream().map(t -> t.strip().replaceFirst("^#", "")).filter(t -> !t.isEmpty()).distinct()
+						.toList();
+		String category = req.category() == null ? set.getCategory() : blankToNull(req.category());
+		String department = blankToNull(req.department()) != null ? req.department().strip()
+				: set.getDepartment() != null ? set.getDepartment() : owner.getDepartment();
+		Integer grade = req.grade() != null ? req.grade()
+				: set.getGrade() != null ? set.getGrade() : owner.getGrade();
+		set.classify(category, department, grade, tags);
 	}
 
 	// 5문항 미만의 세트는 등록할 수 없다
@@ -72,6 +90,7 @@ public class QuestionSetService {
 				req.description(), newShareCode(), req.visibility() == null ? Visibility.PUBLIC : req.visibility(),
 				SetSource.MANUAL, SetStatus.PUBLISHED);
 		set.applyClassroomOnly(Boolean.TRUE.equals(req.classroomOnly()));
+		classify(set, userId, req);
 		if (req.questions() != null) {
 			for (QuestionRequest qr : req.questions()) {
 				set.addQuestion(buildQuestion(set, qr));
@@ -115,6 +134,7 @@ public class QuestionSetService {
 					src.getAnswerText());
 			copy.copiedFrom(src.getId());
 			copy.applyPoints(src.getPoints());
+			copy.applyConcept(src.getConcept());
 			for (QuestionChoice c : src.getChoices()) {
 				copy.addChoice(new QuestionChoice(copy, c.getContent(), c.isCorrect()));
 			}
@@ -124,19 +144,42 @@ public class QuestionSetService {
 	}
 
 	@Transactional(readOnly = true)
-	public PageResponse<SetSummary> list(Long userId, String scope, String subject, String q, String sort, int page, int size) {
+	public PageResponse<SetSummary> list(Long userId, String scope, String subject, String q, String sort,
+			SearchFilter filter, int page, int size) {
 		PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50));
 		String s = subject == null ? "" : subject.trim();
 		String keyword = q == null ? "" : q.trim();
 		Page<QuestionSet> result = "mine".equals(scope)
 				? setRepository.findMine(userId, s, keyword, pageable)
-				: switch (sort == null ? "" : sort) {
-					case "popular" -> setRepository.findPublicByPopularity(userId, s, keyword, pageable);
-					case "trust" -> setRepository.findPublicByTrust(userId, s, keyword, pageable);
-					default -> setRepository.findPublic(userId, s, keyword, pageable);
-				};
+				: search(userId, s, keyword, sort, filter, pageable);
 		Map<Long, String> nicknames = nicknames(result.getContent().stream().map(QuestionSet::getOwnerId).toList());
 		return PageResponse.of(result, set -> summary(set, userId, nicknames.get(set.getOwnerId())));
+	}
+
+	private Page<QuestionSet> search(Long userId, String subject, String q, String sort, SearchFilter f,
+			PageRequest pageable) {
+		String department = f.department() == null ? "" : f.department().trim();
+		int grade = f.grade() == null ? 0 : f.grade();
+		int minTrust = f.minTrust() == null ? 0 : f.minTrust();
+		boolean anyDifficulty = f.difficulty() == null || f.difficulty().isEmpty();
+		var difficulties = anyDifficulty ? List.of(Difficulty.values()) : f.difficulty();
+		boolean anyType = f.type() == null || f.type().isEmpty();
+		var types = anyType ? List.of(QuestionType.values()) : f.type();
+		boolean anyTag = f.tag() == null || f.tag().isEmpty();
+		var tags = anyTag ? List.of("") : f.tag();
+		return switch (sort == null ? "" : sort) {
+			case "popular" -> setRepository.searchPopular(userId, subject, q, department, grade, anyDifficulty,
+					difficulties, minTrust, anyType, types, anyTag, tags, Boolean.TRUE.equals(f.excludeSolved()), pageable);
+			case "trust" -> setRepository.searchTrusted(userId, subject, q, department, grade, anyDifficulty,
+					difficulties, minTrust, anyType, types, anyTag, tags, Boolean.TRUE.equals(f.excludeSolved()), pageable);
+			default -> setRepository.searchLatest(userId, subject, q, department, grade, anyDifficulty, difficulties,
+					minTrust, anyType, types, anyTag, tags, Boolean.TRUE.equals(f.excludeSolved()), pageable);
+		};
+	}
+
+	@Transactional(readOnly = true)
+	public List<String> popularTags() {
+		return setRepository.popularTags(PageRequest.of(0, 12));
 	}
 
 	@Transactional(readOnly = true)
@@ -159,6 +202,8 @@ public class QuestionSetService {
 		set.update(findSubject(req.subject()), req.title().trim(), req.description(),
 				req.visibility() == null ? set.getVisibility() : req.visibility());
 		set.applyClassroomOnly(classroomOnly);
+		classify(set, userId, req);
+		set.touch();
 		return detail(set, userId);
 	}
 
@@ -169,6 +214,8 @@ public class QuestionSetService {
 		answerRepository.deleteBySetId(id);
 		wrongNoteRepository.deleteBySetId(id);
 		quality.deleteForSet(id);
+		commentRepository.deleteLikesBySetId(id);
+		commentRepository.deleteBySetId(id);
 		attemptRepository.deleteBySetId(id);
 		setRepository.delete(set);
 	}
@@ -187,6 +234,7 @@ public class QuestionSetService {
 		QuestionSet set = requireOwned(userId, setId);
 		Question q = buildQuestion(set, req);
 		set.addQuestion(q);
+		set.touch();
 		questionRepository.save(q);
 		metrics.refresh(set);
 		return toDto(q, true, QualityService.Stats.empty());
@@ -201,6 +249,8 @@ public class QuestionSetService {
 		Question q = questionRepository.findById(questionId).orElseThrow();
 		q.update(req.type(), req.content().trim(), blankToNull(req.passage()), req.explanation(), answerTextOf(req));
 		q.applyPoints(req.points());
+		q.applyConcept(blankToNull(req.concept()));
+		q.getQuestionSet().touch();
 		q.clearChoices();
 		questionRepository.flush(); // orphan 삭제를 먼저 반영
 		addChoices(q, req);
@@ -245,19 +295,32 @@ public class QuestionSetService {
 
 	public SetDetail detail(QuestionSet set, Long userId) {
 		boolean mine = set.isOwner(userId);
-		String nickname = nicknames(List.of(set.getOwnerId())).get(set.getOwnerId());
+		User owner = userRepository.findById(set.getOwnerId()).orElse(null);
+		String nickname = owner == null ? null : owner.getNickname();
 		var stats = quality.statsForSet(set.getId(), userId);
 		// 출제자는 전부, 풀이자는 품질 검증을 통과한(FAIL이 아닌) 문제만 본다
 		var shown = mine ? set.getQuestions() : set.visibleQuestions();
 		return new SetDetail(summary(set, userId, nickname),
-				shown.stream().map(q -> toDto(q, mine, stats.getOrDefault(q.getId(), QualityService.Stats.empty()))).toList());
+				shown.stream().map(q -> toDto(q, mine, stats.getOrDefault(q.getId(), QualityService.Stats.empty()))).toList(),
+				author(set, owner), stats.values().stream().mapToLong(QualityService.Stats::up).sum(),
+				commentRepository.countBySetId(set.getId()));
+	}
+
+	private SetDetail.Author author(QuestionSet set, User owner) {
+		if (owner == null) {
+			return null;
+		}
+		return new SetDetail.Author(owner.getNickname(), owner.getDepartment(), owner.getGrade(), owner.getClassNo(),
+				setRepository.countByOwnerIdAndReviewSetFalseAndStatus(owner.getId(), SetStatus.PUBLISHED),
+				set.getUpdatedAt());
 	}
 
 	private SetSummary summary(QuestionSet set, Long userId, String ownerNickname) {
 		return new SetSummary(set.getId(), set.getTitle(), set.getDescription(), set.getSubject().getName(),
 				ownerNickname, set.isOwner(userId) ? set.getQuestions().size() : set.visibleQuestions().size(),
 				set.getVisibility(), set.getStatus(), set.getSource(),
-				set.getShareCode(), set.isOwner(userId), set.getCreatedAt(), metrics.view(set), set.isClassroomOnly());
+				set.getShareCode(), set.isOwner(userId), set.getCreatedAt(), metrics.view(set), set.isClassroomOnly(),
+				set.getCategory(), List.copyOf(set.getTags()), set.getDepartment(), set.getGrade());
 	}
 
 	private QuestionDto toDto(Question q, boolean withAnswer, QualityService.Stats stats) {
@@ -267,7 +330,8 @@ public class QuestionSetService {
 		return new QuestionDto(q.getId(), q.getPosition(), q.getType(), q.getContent(), q.getPassage(),
 				withAnswer ? q.getExplanation() : null, withAnswer ? q.getAnswerText() : null,
 				withAnswer ? q.getQualityStatus() : null, choices, stats.up(), stats.down(), stats.myVote(),
-				withAnswer && stats.latestReview() != null ? ReviewDto.of(stats.latestReview()) : null, q.getPoints());
+				withAnswer && stats.latestReview() != null ? ReviewDto.of(stats.latestReview()) : null, q.getPoints(),
+				q.getConcept());
 	}
 
 	private Map<Long, String> nicknames(List<Long> userIds) {
@@ -282,6 +346,7 @@ public class QuestionSetService {
 		Question q = new Question(set, req.type(), req.content().trim(), blankToNull(req.passage()), req.explanation(),
 				answerTextOf(req));
 		q.applyPoints(req.points());
+		q.applyConcept(blankToNull(req.concept()));
 		addChoices(q, req);
 		return q;
 	}
