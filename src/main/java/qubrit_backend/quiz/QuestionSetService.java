@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import qubrit_backend.auth.domain.User;
 import qubrit_backend.auth.domain.UserRepository;
+import qubrit_backend.classroom.domain.ClassroomMemberRepository;
 import qubrit_backend.quiz.domain.*;
 import qubrit_backend.quiz.dto.*;
 import qubrit_backend.review.QualityService;
@@ -37,11 +38,13 @@ public class QuestionSetService {
 	private final WrongNoteRepository wrongNoteRepository;
 	private final QualityService quality;
 	private final SetMetricsService metrics;
+	private final ClassroomMemberRepository memberRepository;
 
 	public QuestionSetService(QuestionSetRepository setRepository, QuestionRepository questionRepository,
 			SubjectRepository subjectRepository, UserRepository userRepository, AttemptRepository attemptRepository,
 			AttemptAnswerRepository answerRepository, WrongNoteRepository wrongNoteRepository,
-			QualityService quality, SetMetricsService metrics) {
+			QualityService quality, SetMetricsService metrics, ClassroomMemberRepository memberRepository) {
+		this.memberRepository = memberRepository;
 		this.quality = quality;
 		this.metrics = metrics;
 		this.attemptRepository = attemptRepository;
@@ -68,6 +71,7 @@ public class QuestionSetService {
 		QuestionSet set = new QuestionSet(userId, findSubject(req.subject()), req.title().trim(),
 				req.description(), newShareCode(), req.visibility() == null ? Visibility.PUBLIC : req.visibility(),
 				SetSource.MANUAL, SetStatus.PUBLISHED);
+		set.applyClassroomOnly(Boolean.TRUE.equals(req.classroomOnly()));
 		if (req.questions() != null) {
 			for (QuestionRequest qr : req.questions()) {
 				set.addQuestion(buildQuestion(set, qr));
@@ -110,6 +114,7 @@ public class QuestionSetService {
 			Question copy = new Question(set, src.getType(), src.getContent(), src.getPassage(), src.getExplanation(),
 					src.getAnswerText());
 			copy.copiedFrom(src.getId());
+			copy.applyPoints(src.getPoints());
 			for (QuestionChoice c : src.getChoices()) {
 				copy.addChoice(new QuestionChoice(copy, c.getContent(), c.isCorrect()));
 			}
@@ -126,9 +131,9 @@ public class QuestionSetService {
 		Page<QuestionSet> result = "mine".equals(scope)
 				? setRepository.findMine(userId, s, keyword, pageable)
 				: switch (sort == null ? "" : sort) {
-					case "popular" -> setRepository.findPublicByPopularity(s, keyword, pageable);
-					case "trust" -> setRepository.findPublicByTrust(s, keyword, pageable);
-					default -> setRepository.findPublic(s, keyword, pageable);
+					case "popular" -> setRepository.findPublicByPopularity(userId, s, keyword, pageable);
+					case "trust" -> setRepository.findPublicByTrust(userId, s, keyword, pageable);
+					default -> setRepository.findPublic(userId, s, keyword, pageable);
 				};
 		Map<Long, String> nicknames = nicknames(result.getContent().stream().map(QuestionSet::getOwnerId).toList());
 		return PageResponse.of(result, set -> summary(set, userId, nicknames.get(set.getOwnerId())));
@@ -149,8 +154,11 @@ public class QuestionSetService {
 	@Transactional
 	public SetDetail update(Long userId, Long id, SetRequest req) {
 		QuestionSet set = requireOwned(userId, id);
+		boolean classroomOnly = req.classroomOnly() != null ? req.classroomOnly()
+				: req.visibility() == null && set.isClassroomOnly();
 		set.update(findSubject(req.subject()), req.title().trim(), req.description(),
 				req.visibility() == null ? set.getVisibility() : req.visibility());
+		set.applyClassroomOnly(classroomOnly);
 		return detail(set, userId);
 	}
 
@@ -192,6 +200,7 @@ public class QuestionSetService {
 		quality.deleteForQuestion(questionId);
 		Question q = questionRepository.findById(questionId).orElseThrow();
 		q.update(req.type(), req.content().trim(), blankToNull(req.passage()), req.explanation(), answerTextOf(req));
+		q.applyPoints(req.points());
 		q.clearChoices();
 		questionRepository.flush(); // orphan 삭제를 먼저 반영
 		addChoices(q, req);
@@ -217,7 +226,8 @@ public class QuestionSetService {
 		QuestionSet set = setRepository.findById(id)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "문제 세트를 찾을 수 없습니다."));
 		boolean viewable = set.isOwner(userId)
-				|| (set.getStatus() == SetStatus.PUBLISHED && set.getVisibility() != Visibility.PRIVATE);
+				|| (set.getStatus() == SetStatus.PUBLISHED && (set.getVisibility() != Visibility.PRIVATE
+						|| (set.isClassroomOnly() && memberRepository.isClassmate(userId, set.getOwnerId()))));
 		if (!viewable) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "문제 세트를 찾을 수 없습니다.");
 		}
@@ -247,7 +257,7 @@ public class QuestionSetService {
 		return new SetSummary(set.getId(), set.getTitle(), set.getDescription(), set.getSubject().getName(),
 				ownerNickname, set.isOwner(userId) ? set.getQuestions().size() : set.visibleQuestions().size(),
 				set.getVisibility(), set.getStatus(), set.getSource(),
-				set.getShareCode(), set.isOwner(userId), set.getCreatedAt(), metrics.view(set));
+				set.getShareCode(), set.isOwner(userId), set.getCreatedAt(), metrics.view(set), set.isClassroomOnly());
 	}
 
 	private QuestionDto toDto(Question q, boolean withAnswer, QualityService.Stats stats) {
@@ -257,7 +267,7 @@ public class QuestionSetService {
 		return new QuestionDto(q.getId(), q.getPosition(), q.getType(), q.getContent(), q.getPassage(),
 				withAnswer ? q.getExplanation() : null, withAnswer ? q.getAnswerText() : null,
 				withAnswer ? q.getQualityStatus() : null, choices, stats.up(), stats.down(), stats.myVote(),
-				withAnswer && stats.latestReview() != null ? ReviewDto.of(stats.latestReview()) : null);
+				withAnswer && stats.latestReview() != null ? ReviewDto.of(stats.latestReview()) : null, q.getPoints());
 	}
 
 	private Map<Long, String> nicknames(List<Long> userIds) {
@@ -271,6 +281,7 @@ public class QuestionSetService {
 		validate(req);
 		Question q = new Question(set, req.type(), req.content().trim(), blankToNull(req.passage()), req.explanation(),
 				answerTextOf(req));
+		q.applyPoints(req.points());
 		addChoices(q, req);
 		return q;
 	}

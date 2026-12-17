@@ -56,7 +56,7 @@ public class RecommendationService {
 	public List<RecommendationDto> recommend(Long userId, String subject, int size) {
 		String filter = subject == null ? "" : subject.trim();
 		List<QuestionSet> candidates = setRepository
-				.findPublic(filter, "", PageRequest.of(0, CANDIDATE_LIMIT)).getContent(); // 최신순
+				.findPublic(userId, filter, "", PageRequest.of(0, CANDIDATE_LIMIT)).getContent(); // 최신순
 
 		Set<Long> attempted = Set.copyOf(attemptRepository.findAttemptedSetIds(userId));
 		Map<String, SubjectStat> stats = subjectStats(userId);

@@ -28,30 +28,42 @@ public interface QuestionSetRepository extends JpaRepository<QuestionSet, Long> 
 	@Query("""
 			select s from QuestionSet s
 			where s.status = qubrit_backend.quiz.domain.SetStatus.PUBLISHED
-			  and s.visibility = qubrit_backend.quiz.domain.Visibility.PUBLIC
+			  and (s.visibility = qubrit_backend.quiz.domain.Visibility.PUBLIC
+			       or (s.classroomOnly = true and s.ownerId in (
+			           select m2.userId from qubrit_backend.classroom.domain.ClassroomMember m2
+			           where m2.classroom.id in (
+			               select m.classroom.id from qubrit_backend.classroom.domain.ClassroomMember m where m.userId = :userId))))
 			  and (:subject = '' or s.subject.name = :subject)
 			  and lower(s.title) like lower(concat('%', :q, '%'))
 			order by s.createdAt desc""")
-	Page<QuestionSet> findPublic(@Param("subject") String subject, @Param("q") String q, Pageable pageable);
+	Page<QuestionSet> findPublic(@Param("userId") Long userId, @Param("subject") String subject, @Param("q") String q, Pageable pageable);
 
 	// 인기순: 풀이 시작 횟수가 많은 세트부터 (같으면 최신순)
 	@Query("""
 			select s from QuestionSet s
 			where s.status = qubrit_backend.quiz.domain.SetStatus.PUBLISHED
-			  and s.visibility = qubrit_backend.quiz.domain.Visibility.PUBLIC
+			  and (s.visibility = qubrit_backend.quiz.domain.Visibility.PUBLIC
+			       or (s.classroomOnly = true and s.ownerId in (
+			           select m2.userId from qubrit_backend.classroom.domain.ClassroomMember m2
+			           where m2.classroom.id in (
+			               select m.classroom.id from qubrit_backend.classroom.domain.ClassroomMember m where m.userId = :userId))))
 			  and (:subject = '' or s.subject.name = :subject)
 			  and lower(s.title) like lower(concat('%', :q, '%'))
 			order by (select count(t) from Attempt t where t.questionSet = s) desc, s.createdAt desc""")
-	Page<QuestionSet> findPublicByPopularity(@Param("subject") String subject, @Param("q") String q, Pageable pageable);
+	Page<QuestionSet> findPublicByPopularity(@Param("userId") Long userId, @Param("subject") String subject, @Param("q") String q, Pageable pageable);
 
 	// 신뢰도순: 문제 평가(👍 +1, 👎 -1) 합계가 높은 세트부터 (같으면 최신순)
 	@Query("""
 			select s from QuestionSet s
 			where s.status = qubrit_backend.quiz.domain.SetStatus.PUBLISHED
-			  and s.visibility = qubrit_backend.quiz.domain.Visibility.PUBLIC
+			  and (s.visibility = qubrit_backend.quiz.domain.Visibility.PUBLIC
+			       or (s.classroomOnly = true and s.ownerId in (
+			           select m2.userId from qubrit_backend.classroom.domain.ClassroomMember m2
+			           where m2.classroom.id in (
+			               select m.classroom.id from qubrit_backend.classroom.domain.ClassroomMember m where m.userId = :userId))))
 			  and (:subject = '' or s.subject.name = :subject)
 			  and lower(s.title) like lower(concat('%', :q, '%'))
 			order by (select coalesce(sum(case when v.vote = qubrit_backend.review.VoteType.UP then 1 else -1 end), 0)
 			          from QuestionVote v where v.question.questionSet = s) desc, s.createdAt desc""")
-	Page<QuestionSet> findPublicByTrust(@Param("subject") String subject, @Param("q") String q, Pageable pageable);
+	Page<QuestionSet> findPublicByTrust(@Param("userId") Long userId, @Param("subject") String subject, @Param("q") String q, Pageable pageable);
 }
