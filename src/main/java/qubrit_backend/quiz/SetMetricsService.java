@@ -50,7 +50,7 @@ public class SetMetricsService {
 		Integer trust = up + down == 0 ? null : (int) Math.round(up * 100.0 / (up + down));
 
 		SetMetrics m = metricsRepository.findById(set.getId()).orElseGet(() -> new SetMetrics(set.getId()));
-		m.update(difficultyOf(accuracy), estimateMinutes(set.getQuestions()), totals.getCount(), accuracy, trust);
+		m.update(difficultyOf(accuracy, set.getAuthorDifficulty()), estimateMinutes(set.getQuestions()), totals.getCount(), accuracy, trust);
 		return metricsRepository.save(m);
 	}
 
@@ -68,9 +68,9 @@ public class SetMetricsService {
 		setRepository.findAll().forEach(this::refresh);
 	}
 
-	private static Difficulty difficultyOf(Integer accuracy) {
+	private static Difficulty difficultyOf(Integer accuracy, Difficulty chosen) {
 		if (accuracy == null) {
-			return Difficulty.MEDIUM;
+			return chosen != null ? chosen : Difficulty.MEDIUM;
 		}
 		return accuracy >= 80 ? Difficulty.EASY : accuracy >= 50 ? Difficulty.MEDIUM : Difficulty.HARD;
 	}
