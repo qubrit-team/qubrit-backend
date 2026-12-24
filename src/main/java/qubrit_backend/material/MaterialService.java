@@ -139,11 +139,14 @@ public class MaterialService {
 	@Transactional(readOnly = true)
 	public List<SetSummary> linkedSets(Long userId, Long id) {
 		requireViewable(userId, id);
-		List<QuestionSet> sets = setRepository.findByMaterialIdOrderByCreatedAtDesc(id).stream()
+		return setService.summaries(visibleSets(userId, id), userId);
+	}
+
+	private List<QuestionSet> visibleSets(Long userId, Long materialId) {
+		return setRepository.findByMaterialIdOrderByCreatedAtDesc(materialId).stream()
 				.filter(s -> s.isOwner(userId)
 						|| (s.getStatus() == SetStatus.PUBLISHED && s.getVisibility() != Visibility.PRIVATE))
 				.toList();
-		return setService.summaries(sets, userId);
 	}
 
 	public Material requireViewable(Long userId, Long id) {
@@ -182,7 +185,7 @@ public class MaterialService {
 	private MaterialDto toDto(Material m, Long userId, String nickname, boolean favorite) {
 		return new MaterialDto(m.getId(), m.getTitle(), m.getSubject().getName(), m.getFileName(),
 				m.getContentType(), m.getSize(), nickname, m.getUploaderId().equals(userId), m.getCreatedAt(),
-				m.getDescription(), m.getClassroomId(), favorite);
+				m.getDescription(), m.getClassroomId(), favorite, visibleSets(userId, m.getId()).size());
 	}
 
 	private static ResponseStatusException bad(String message) {
