@@ -39,3 +39,6 @@ spring.mail.properties.mail.smtp.connectiontimeout=5000
 spring.mail.properties.mail.smtp.timeout=5000
 spring.mail.properties.mail.smtp.writetimeout=5000
 mailer.from=${MAILER_FROM:${MAILER_USER:}}
+
+# 나이스 교육정보 개방 포털 인증키 (없으면 학과 일부가 빠질 수 있음)
+neis.key=${NEIS_KEY:}
