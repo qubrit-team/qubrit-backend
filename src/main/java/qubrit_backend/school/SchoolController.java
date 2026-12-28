@@ -28,8 +28,11 @@ public class SchoolController {
 
 	private final SchoolRepository repository;
 	private final SchoolRequestRepository requestRepository;
+	private final NeisClient neisClient;
 
-	public SchoolController(SchoolRepository repository, SchoolRequestRepository requestRepository) {
+	public SchoolController(SchoolRepository repository, SchoolRequestRepository requestRepository,
+			NeisClient neisClient) {
+		this.neisClient = neisClient;
 		this.requestRepository = requestRepository;
 		this.repository = repository;
 	}
@@ -45,6 +48,13 @@ public class SchoolController {
 		return repository.findByNameContainingIgnoreCaseOrderByNameAsc(q, PageRequest.of(0, LIMIT)).stream()
 				.map(s -> new SchoolDto(s.getId(), s.getName(), s.getRegion(), typeOf(s.getName())))
 				.toList();
+	}
+
+	@Operation(summary = "학교의 올해 학과 목록", description = "나이스 학급정보에서 가져옵니다. 못 찾으면 빈 배열입니다.")
+	@GetMapping("/departments")
+	public List<String> departments(@RequestParam String name) {
+		String school = name.strip();
+		return school.isEmpty() || school.length() > 50 ? List.of() : neisClient.departments(school);
 	}
 
 	public record NewSchool(@NotBlank @Size(max = 50) String name) {
